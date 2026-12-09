@@ -379,7 +379,7 @@ function challengeSlide(pres, d, next) {
   s.addText(d.deliver, { x: MX + 0.35, y: 4.35, w: CW - 0.7, h: 0.8, fontFace: BODY, fontSize: ds, color: C.deep, valign: "top", margin: 0, isTextBox: true, objectName: "a2_dt" });
   const nx = next ? `Tomorrow → Day ${pad3(next.day)}: ${next.title}` : "You finished all 100 days. Keep going — the field never stops moving.";
   s.addText(nx, { x: MX, y: 5.55, w: CW, h: 0.5, fontFace: HEAD, fontSize: 20, bold: true, color: C.deep, margin: 0, isTextBox: true, objectName: "a3_next" });
-  s.addText(`Post your progress with ${TAG} · Subscribe to Null Route for Day ${next ? pad3(next.day) : "100+"}`, { x: MX, y: 6.15, w: CW, h: 0.4, fontFace: BODY, fontSize: 16, color: C.accInk, margin: 0, isTextBox: true, objectName: "a3_cta" });
+  s.addText(`Post your progress with ${TAG} · ${next ? "Subscribe to Null Route for Day " + pad3(next.day) : "Subscribe to Null Route for what comes next"}`, { x: MX, y: 6.15, w: CW, h: 0.4, fontFace: BODY, fontSize: 16, color: C.accInk, margin: 0, isTextBox: true, objectName: "a3_cta" });
   rings(s, W - 1.3, 0.85, [0.55, 0.38, 0.2], [70, 45, 0], 2);
 }
 

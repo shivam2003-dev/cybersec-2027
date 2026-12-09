@@ -316,14 +316,14 @@ function cheatSlide(pres, d) {
   const rows = d.cheat.slice(0, 9).map((r) => split2(r, " ~~ "));
   const n = rows.length;
   const cmdLen = Math.max(...rows.map((r) => r[0].length));
-  const cmdW = Math.min(7.0, Math.max(3.2, cmdLen * 0.125 + 0.4));
+  const cmdW = Math.min(6.4, Math.max(3.2, cmdLen * 0.125 + 0.4));
   const rowH = Math.min(0.56, 4.85 / n);
   const fs = rowH < 0.5 ? 14 : 16;
   const mfs = Math.min(fs, Math.floor(((cmdW - 0.3) * 72) / (cmdLen * 0.6)));
   rows.forEach(([cmd, desc], i) => {
     const y = 1.95 + i * rowH, st = Math.min(i + 1, 9);
     s.addShape("rect", { x: MX, y, w: CW, h: rowH - 0.06, fill: { color: i % 2 ? C.bg : C.panel }, line: { color: i % 2 ? C.bg : C.panel }, objectName: nm(st, "r" + i) });
-    s.addText(cmd, { x: MX + 0.2, y, w: cmdW - 0.2, h: rowH - 0.06, fontFace: MONO, fontSize: Math.max(10, mfs), color: C.acc, valign: "middle", margin: 0, isTextBox: true, objectName: nm(st, "c" + i) });
+    s.addText(cmd, { x: MX + 0.2, y, w: cmdW - 0.2, h: rowH - 0.06, fontFace: MONO, fontSize: Math.max(13, mfs), color: C.acc, valign: "middle", margin: 0, isTextBox: true, objectName: nm(st, "c" + i) });
     s.addText(desc, { x: MX + cmdW + 0.2, y, w: CW - cmdW - 0.4, h: rowH - 0.06, fontFace: BODY, fontSize: fs, color: C.ink, valign: "middle", margin: 0, isTextBox: true, objectName: nm(st, "d" + i) });
   });
 }

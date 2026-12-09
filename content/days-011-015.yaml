@@ -1,0 +1,545 @@
+- day: 11
+  title: Windows Users, UAC, NTFS Permissions and PowerShell
+  hook: Local admin rights are the keys to a Windows machine. Learn how accounts, UAC and NTFS permissions work — and drive it all from PowerShell.
+  level: Beginner
+  time: 90 min
+  lab: Windows 11 evaluation VM
+  goals:
+    - Manage local users and groups and understand SIDs
+    - Explain how User Account Control (UAC) and integrity levels work
+    - Read and change NTFS permissions with icacls
+    - Use PowerShell cmdlets, the pipeline and objects confidently
+    - Check PowerShell logging and execution policy settings
+  why:
+    - Admin rights equal compromise | Removing local admin rights blocks a huge share of malware and lateral movement.
+    - PowerShell is dual-use | Admins automate with it and attackers live off it — defenders must read it fluently.
+    - Access reviews | Auditors ask who can read payroll folders. icacls gives you the answer.
+  concepts:
+    - type: cards
+      eyebrow: Accounts
+      title: Windows identity building blocks
+      cards:
+        - Local accounts | Live in the SAM database on one machine. Administrator is disabled by default.
+        - Domain accounts | Live in Active Directory and work across machines (Day 30).
+        - SID | Security Identifier — the real identity. Ends in 500 for the built-in Administrator.
+        - Groups | Administrators, Users, Remote Desktop Users — rights are granted to groups.
+        - Access token | Created at logon; lists your SID, groups and privileges.
+        - Microsoft LAPS | Gives every machine a unique, rotating local admin password.
+    - type: steps
+      eyebrow: UAC
+      title: What happens when an admin runs an app
+      steps:
+        - Logon | Admins get two tokens — a filtered standard one and a full admin one
+        - Normal use | Apps run with the filtered token at medium integrity
+        - Elevation | The app asks for admin rights and the UAC prompt appears
+        - Consent | Secure desktop asks the user to approve
+        - High integrity | The app now runs with the full admin token
+    - type: table
+      eyebrow: NTFS permissions
+      title: NTFS permissions you will meet
+      head: [Permission, Allows, icacls code]
+      widths: [3.0, 6.6, 2.53]
+      rows:
+        - Full control | Everything, including changing permissions and taking ownership | F
+        - Modify | Read, write, execute and delete | M
+        - Read and execute | Open files and run programs | RX
+        - Read | Open and view files only | R
+        - Write | Create files and write data | W
+        - Inheritance | Child objects inherit parent permissions | (OI)(CI)
+    - type: compare
+      eyebrow: PowerShell
+      title: PowerShell for defenders and attackers
+      labels: [Defenders use it to, Attackers abuse it to]
+      left:
+        - Query logs, services, processes and users at scale
+        - Automate hardening and inventory
+        - Record everything with Script Block Logging (event 4104)
+        - Run remote triage with Invoke-Command
+      right:
+        - Download and run code in memory — IEX (New-Object Net.WebClient)
+        - Hide commands with -EncodedCommand base64
+        - Bypass execution policy, which is not a security boundary
+        - Use built-in cmdlets so no malware file touches the disk
+  labs:
+    - title: Manage local users and groups
+      goal: Run in an elevated PowerShell window.
+      shell: ps
+      code: |
+        New-LocalUser -Name "analyst" -Password (Read-Host -AsSecureString "Password")
+        Add-LocalGroupMember -Group "Users" -Member "analyst"
+        Get-LocalGroupMember -Group "Administrators"
+        # Your SID, groups and privileges
+        whoami /user
+        whoami /groups
+        whoami /priv
+    - title: Read and set NTFS permissions with icacls
+      goal: Lock a folder so only Administrators and the analyst account can modify it.
+      shell: ps
+      code: |
+        New-Item -ItemType Directory C:\Cases
+        icacls C:\Cases
+        # Remove inherited permissions, then grant explicitly
+        icacls C:\Cases /inheritance:r
+        icacls C:\Cases /grant "Administrators:(OI)(CI)F" "analyst:(OI)(CI)M"
+        icacls C:\Cases
+    - title: PowerShell essentials and logging
+      goal: Everything in PowerShell is an object — filter it, sort it and export it.
+      shell: ps
+      code: |
+        Get-Process | Sort-Object CPU -Descending | Select-Object -First 5 Name, Id, CPU
+        Get-Command -Verb Get -Noun *Event*
+        Get-Help Get-WinEvent -Examples
+        Get-ExecutionPolicy -List
+        # Is Script Block Logging enabled? (1 = on)
+        Get-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows\PowerShell\ScriptBlockLogging" -ErrorAction SilentlyContinue
+  do:
+    - Use a standard account for daily work
+    - Deploy Microsoft LAPS for local admin passwords
+    - Enable PowerShell Script Block Logging
+    - Grant NTFS rights to groups, not users
+  avoid:
+    - Turning UAC off
+    - Treating execution policy as a security control
+    - Giving Everyone full control to fix access errors
+    - Reusing the same local admin password on every PC
+  cheat:
+    - whoami /all ~~ Your SID, groups and privileges
+    - Get-LocalUser / Get-LocalGroupMember ~~ Local accounts and group members
+    - net localgroup administrators ~~ Same from cmd.exe
+    - icacls PATH ~~ Show NTFS permissions
+    - icacls PATH /grant "User:(OI)(CI)M" ~~ Grant modify, inherited
+    - Get-Help CMDLET -Examples ~~ Learn any cmdlet
+    - Get-ExecutionPolicy -List ~~ Execution policy at every scope
+  quiz:
+    - Why is execution policy not a security boundary? | It is easily bypassed, for example with -ExecutionPolicy Bypass; it only prevents accidental script runs.
+    - What does the M in an icacls grant mean? | Modify — read, write, execute and delete.
+    - What does LAPS solve? | Shared local admin passwords, by giving each machine a unique, rotated password.
+  challenge: Turn on PowerShell Script Block Logging with gpedit or the registry, run an encoded command, then find it decoded in event 4104.
+  deliver: Screenshot of the decoded script block in Event Viewer plus the steps in days/day-011.
+
+- day: 12
+  title: Windows Event Logs and Sysmon
+  hook: Windows records almost everything — if you know where to look. Today you learn the Event IDs every SOC analyst knows by heart and supercharge logging with Sysmon.
+  level: Beginner–Intermediate
+  time: 90 min
+  lab: Windows 11 VM
+  goals:
+    - Navigate Event Viewer and the Security, System and PowerShell logs
+    - Memorise the key Event IDs for logons, processes and account changes
+    - Query events from PowerShell with Get-WinEvent and filters
+    - Install Sysmon with a community configuration
+    - Investigate process creation and network connections with Sysmon events
+  why:
+    - The SOC runs on these IDs | Alerts for brute force, new admins and log clearing all come from Windows events.
+    - Sysmon fills the gaps | Default logging misses command lines and network connections; Sysmon adds them for free.
+    - Attackers clear logs | Event 1102 (log cleared) is itself one of the strongest signals of compromise.
+  concepts:
+    - type: table
+      eyebrow: Event IDs
+      title: Security Event IDs to know by heart
+      head: [Event ID, Meaning, Why you care]
+      widths: [1.8, 4.6, 5.73]
+      monoFirst: true
+      rows:
+        - 4624 | Successful logon | Check logon type — 3 network, 10 RDP
+        - 4625 | Failed logon | Brute force and password spraying
+        - 4672 | Special privileges assigned | An admin-level logon happened
+        - 4688 | New process created | Command lines, if auditing is enabled
+        - 4720 / 4732 | User created / added to a group | Attacker creating backdoor admins
+        - 4698 | Scheduled task created | Persistence
+        - 7045 | Service installed (System log) | PsExec and malware services
+        - 1102 | Security log cleared | Anti-forensics — investigate immediately
+    - type: cards
+      eyebrow: Sysmon
+      title: The Sysmon events you’ll use most
+      cards:
+        - Event 1 | Process creation with full command line, hashes and parent process.
+        - Event 3 | Network connection — which process talked to which IP and port.
+        - Event 11 | File created — catches dropped payloads.
+        - Event 13 | Registry value set — Run keys and other persistence.
+        - Event 22 | DNS query — which process resolved which domain.
+        - Configuration | Use a tuned community config like SwiftOnSecurity’s or Olaf Hartong’s modular one.
+    - type: points
+      eyebrow: Logon types
+      title: Reading a 4624 logon event
+      points:
+        - Type 2 — interactive, someone at the keyboard
+        - Type 3 — network, such as file shares or PsExec
+        - Type 4 and 5 — batch jobs and services
+        - Type 10 — RemoteInteractive, meaning RDP
+        - Look at the account, source IP, workstation name and logon process together
+      key: A type 10 logon at 3 a.m. from an unfamiliar IP to a server nobody uses is a story — logs become evidence when you read fields together.
+  labs:
+    - title: Query the Security log from PowerShell
+      goal: Run as Administrator. Get-WinEvent is faster and more precise than Event Viewer.
+      shell: ps
+      code: |
+        # Last 10 failed logons
+        Get-WinEvent -FilterHashtable @{LogName='Security'; Id=4625} -MaxEvents 10
+        # Successful logons in the last 24 hours, with logon type
+        Get-WinEvent -FilterHashtable @{LogName='Security'; Id=4624; StartTime=(Get-Date).AddDays(-1)} |
+        | ForEach-Object { [xml]$x = $_.ToXml(); $x.Event.EventData.Data | Where-Object Name -eq 'LogonType' }
+        # New services installed
+        Get-WinEvent -FilterHashtable @{LogName='System'; Id=7045} -MaxEvents 5
+    - title: Install Sysmon with a community config
+      goal: Download Sysmon from Microsoft Sysinternals and a config from GitHub.
+      shell: ps
+      code: |
+        Invoke-WebRequest https://download.sysinternals.com/files/Sysmon.zip -OutFile Sysmon.zip
+        Expand-Archive Sysmon.zip -DestinationPath C:\Tools\Sysmon
+        Invoke-WebRequest https://raw.githubusercontent.com/SwiftOnSecurity/sysmon-config/master/sysmonconfig-export.xml -OutFile C:\Tools\Sysmon\config.xml
+        cd C:\Tools\Sysmon
+        .\Sysmon64.exe -accepteula -i config.xml
+        Get-Service Sysmon64
+    - title: Investigate with Sysmon events
+      goal: Generate activity, then trace it — process, command line and network.
+      shell: ps
+      code: |
+        # Generate activity
+        Start-Process notepad.exe
+        Resolve-DnsName example.com
+        # Process creation events with command lines
+        Get-WinEvent -LogName "Microsoft-Windows-Sysmon/Operational" -FilterXPath "*[System[EventID=1]]" -MaxEvents 5 |
+        | Select-Object TimeCreated, Message | Format-List
+        # DNS queries per process
+        Get-WinEvent -LogName "Microsoft-Windows-Sysmon/Operational" -FilterXPath "*[System[EventID=22]]" -MaxEvents 5
+  do:
+    - Enable process creation auditing with command lines
+    - Deploy Sysmon with a tuned config
+    - Increase Security log size from the small default
+    - Alert on event 1102 and new admin group members
+  avoid:
+    - Relying on default Windows audit settings
+    - Logging everything with no filtering — you’ll drown
+    - Leaving logs only on the endpoint where attackers can delete them
+    - Reading single events without context
+  cheat:
+    - eventvwr.msc ~~ Open Event Viewer
+    - Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} ~~ Failed logons
+    - wevtutil qe Security /c:5 /rd:true /f:text ~~ Latest 5 events from cmd.exe
+    - auditpol /get /category:* ~~ Show current audit policy
+    - Sysmon64.exe -i config.xml ~~ Install Sysmon with a config
+    - Sysmon64.exe -c config.xml ~~ Update the running config
+  quiz:
+    - Which Event ID records a failed logon? | 4625
+    - What does logon type 10 indicate? | A RemoteInteractive logon — RDP.
+    - Why is event 1102 important? | It means the Security log was cleared, a classic anti-forensics step.
+  challenge: Simulate a brute force by failing 10 logons to your VM, then write a PowerShell one-liner that counts failures per account and source.
+  deliver: The query and its output in days/day-012, plus which Sysmon event would show the same attacker’s next process.
+
+- day: 13
+  title: macOS Security Basics
+  hook: Macs are everywhere in startups and dev teams — and macOS malware is growing. Learn Apple’s security layers and how to audit a Mac from Terminal.
+  level: Beginner
+  time: 60 min
+  lab: Any Mac, or follow along
+  goals:
+    - Explain Gatekeeper, notarization, XProtect and System Integrity Protection
+    - Understand TCC privacy permissions and why attackers target them
+    - Check FileVault, the firewall and software update status
+    - Find macOS persistence in LaunchAgents and LaunchDaemons
+    - Read the unified log with the log command
+  why:
+    - Developers use Macs | Developer laptops hold source code, cloud keys and SSH keys — prime targets.
+    - Infostealers target macOS | Stealer malware like Atomic Stealer is sold to criminals to grab Mac passwords and crypto wallets.
+    - Same principles, new names | Persistence, logging and permissions work like Linux and Windows with Apple’s twist.
+  concepts:
+    - type: cards
+      eyebrow: Apple’s security layers
+      title: The macOS defense stack
+      cards:
+        - Gatekeeper | Blocks apps that aren’t signed by an identified developer and notarized by Apple.
+        - Notarization | Apple scans developer apps for malware before they can run without warnings.
+        - XProtect | Built-in signature-based antivirus, updated silently by Apple.
+        - SIP | System Integrity Protection stops even root from modifying system files.
+        - TCC | Transparency, Consent and Control — prompts for camera, mic, disk and screen access.
+        - FileVault | Full-disk encryption backed by the Secure Enclave.
+    - type: compare
+      eyebrow: Persistence
+      title: LaunchAgents versus LaunchDaemons
+      labels: [LaunchAgents, LaunchDaemons]
+      left:
+        - Run when a user logs in, as that user
+        - ~/Library/LaunchAgents and /Library/LaunchAgents
+        - No root needed for the user folder — malware favourite
+        - Defined by .plist files with a ProgramArguments key
+      right:
+        - Run at boot as root, no user needed
+        - /Library/LaunchDaemons
+        - Need admin rights to install
+        - Check for unsigned binaries in odd paths
+    - type: points
+      eyebrow: Common attacks
+      title: How Macs actually get compromised
+      points:
+        - Fake app installers and cracked software from search ads
+        - Scripts that ask users to paste commands into Terminal
+        - Fake password prompts from osascript to steal the login password
+        - Abusing apps that already have Full Disk Access granted
+        - Stolen browser cookies and keychain data
+      key: Most Mac infections start with the user being tricked into running something. Training and Gatekeeper matter more than exotic exploits.
+  labs:
+    - title: Check the Mac’s security posture
+      goal: Run in Terminal. Each command answers an audit question.
+      code: |
+        csrutil status
+        > System Integrity Protection status: enabled.
+        spctl --status
+        > assessments enabled
+        fdesetup status
+        > FileVault is On.
+        /usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate
+        softwareupdate --list
+    - title: Hunt for persistence
+      goal: List launch items, then inspect anything you don’t recognise.
+      code: |
+        ls -la ~/Library/LaunchAgents /Library/LaunchAgents /Library/LaunchDaemons
+        # What does a plist actually run?
+        plutil -p ~/Library/LaunchAgents/com.example.agent.plist
+        # Loaded jobs that are not Apple’s
+        launchctl list | grep -v com.apple
+        # Is the binary signed, and by whom?
+        codesign -dv --verbose=2 /Applications/Firefox.app
+    - title: Read the unified log
+      goal: The log command is macOS’s journalctl.
+      code: |
+        # Authentication activity in the last hour
+        log show --last 1h --predicate 'process == "authd"' --style compact | tail -20
+        # Gatekeeper decisions today
+        log show --last 1d --predicate 'subsystem == "com.apple.syspolicy"' | head
+        # Stream live events
+        log stream --predicate 'eventMessage contains "sudo"'
+  do:
+    - Keep SIP, Gatekeeper and FileVault on
+    - Install apps from the App Store or vendor sites
+    - Review TCC permissions in Privacy and Security settings
+    - Audit LaunchAgents on developer machines
+  avoid:
+    - Pasting commands from websites into Terminal
+    - Disabling SIP to install a tool
+    - Granting Full Disk Access to every app
+    - Assuming Macs don’t get malware
+  cheat:
+    - csrutil status ~~ Is SIP enabled?
+    - spctl --status ~~ Is Gatekeeper enabled?
+    - fdesetup status ~~ Is FileVault on?
+    - codesign -dv APP ~~ Check an app’s signature
+    - launchctl list ~~ Loaded launch jobs
+    - plutil -p FILE.plist ~~ Read a plist file
+    - log show --last 1h ~~ Unified log for the last hour
+  quiz:
+    - What does SIP prevent? | Modifying protected system files and processes — even as root.
+    - Where does user-level macOS persistence usually live? | ~/Library/LaunchAgents
+    - What is TCC? | The framework that asks the user before apps can access the camera, mic, files or screen.
+  challenge: Audit a Mac (yours or a friend’s, with permission) and produce a five-line security report — SIP, Gatekeeper, FileVault, firewall and non-Apple launch items.
+  deliver: The report and commands in days/day-013, or a written walkthrough if you don’t have a Mac.
+
+- day: 14
+  title: Virtualization and Containers for Security
+  hook: VMs isolate operating systems; containers isolate processes. Both shape how attacks spread in 2027 infrastructure. Learn how they work and how they break.
+  level: Beginner–Intermediate
+  time: 90 min
+  lab: Ubuntu VM with Docker
+  goals:
+    - Compare type 1 and type 2 hypervisors and how VMs are isolated
+    - Explain containers — namespaces, cgroups and images
+    - Run, inspect and stop containers with Docker
+    - Identify risky container settings such as privileged mode
+    - Use containers to spin up vulnerable labs in seconds
+  why:
+    - Everything runs in containers | Modern apps ship as container images to Kubernetes and the cloud.
+    - Misconfigurations break isolation | A privileged container or mounted Docker socket is effectively root on the host.
+    - Faster labs | Vulnerable apps like DVWA and Juice Shop run with one docker command.
+  concepts:
+    - type: compare
+      eyebrow: Isolation models
+      title: Virtual machines versus containers
+      labels: [Virtual machines, Containers]
+      left:
+        - Each VM runs its own full kernel
+        - Strong isolation through the hypervisor
+        - Heavier — gigabytes and minutes to boot
+        - Escape requires a hypervisor bug (rare)
+      right:
+        - Share the host kernel
+        - Isolation through namespaces and cgroups
+        - Light — megabytes and milliseconds to start
+        - One kernel bug or bad setting can expose the host
+    - type: cards
+      eyebrow: Under the hood
+      title: How Linux builds a container
+      cards:
+        - Namespaces | Give the process its own view of PIDs, network, mounts, users and hostname.
+        - cgroups | Limit CPU, memory and I/O so one container can’t starve the host.
+        - Capabilities | Split root’s powers into pieces; drop the ones you don’t need.
+        - seccomp | Filters which system calls a container may make.
+        - Image layers | Read-only layers from a Dockerfile plus a writable top layer.
+        - Registry | Where images live — Docker Hub, GHCR, ECR. Trust matters.
+    - type: table
+      eyebrow: Risky settings
+      title: Container settings that break isolation
+      head: [Setting, Why it is dangerous]
+      widths: [4.2, 7.93]
+      monoFirst: true
+      rows:
+        - --privileged | Gives the container almost all host capabilities and devices
+        - -v /var/run/docker.sock | Control of the Docker daemon means root on the host
+        - -v /:/host | Mounts the entire host filesystem
+        - --pid=host / --net=host | Shares the host’s process or network namespace
+        - Running as root inside | Makes escapes and file tampering easier
+        - Unpinned latest images | You may silently pull a changed or malicious image
+  labs:
+    - title: Install Docker and run your first containers
+      goal: Docker’s convenience script is fine for a lab; use your distro’s packages in production.
+      code: |
+        sudo apt install -y docker.io
+        sudo usermod -aG docker $USER && newgrp docker
+        docker run --rm hello-world
+        docker run -it --rm alpine sh
+        | / # ps aux
+        | / # exit
+        docker ps -a
+        docker images
+    - title: Launch vulnerable labs in seconds
+      goal: Keep these on your isolated lab network — never expose them publicly.
+      code: |
+        # DVWA on port 8080 (login admin / password)
+        docker run -d --name dvwa -p 127.0.0.1:8080:80 vulnerables/web-dvwa
+        # OWASP Juice Shop on port 3000
+        docker run -d --name juice -p 127.0.0.1:3000:3000 bkimminich/juice-shop
+        docker ps
+        curl -I http://127.0.0.1:3000
+    - title: See why --privileged is dangerous
+      goal: Inside a privileged container you can reach the host’s disks.
+      code: |
+        # Normal container — host disks are not visible
+        docker run --rm alpine ls /dev | head
+        # Privileged container — host block devices appear
+        docker run --rm --privileged alpine sh -c "ls /dev | grep -E 'sd|nvme|vd'"
+        # Inspect a container’s security settings
+        docker inspect dvwa --format '{{.HostConfig.Privileged}} {{.HostConfig.CapAdd}}'
+  do:
+    - Run containers as non-root users
+    - Drop capabilities and avoid --privileged
+    - Pin image versions or digests
+    - Bind lab ports to 127.0.0.1
+  avoid:
+    - Mounting docker.sock into containers
+    - Pulling random images from Docker Hub
+    - Exposing vulnerable labs on 0.0.0.0
+    - Treating containers as a strong security boundary
+  cheat:
+    - docker run -it --rm IMAGE sh ~~ Interactive throwaway container
+    - docker ps -a / docker images ~~ Containers and images
+    - docker exec -it NAME sh ~~ Shell inside a running container
+    - docker logs NAME ~~ Container output
+    - docker inspect NAME ~~ Full configuration as JSON
+    - docker stop NAME && docker rm NAME ~~ Stop and remove
+    - docker system prune ~~ Clean up unused data
+  quiz:
+    - What do containers share that VMs don’t? | The host’s kernel.
+    - Why is mounting /var/run/docker.sock risky? | Anyone controlling the Docker API can start a privileged container and take over the host.
+    - Which Linux features provide container isolation? | Namespaces, cgroups, capabilities and seccomp.
+  challenge: Run Juice Shop as a non-root, read-only container with all capabilities dropped and a memory limit, and confirm it still works.
+  deliver: The docker run command and docker inspect proof in days/day-014.
+
+- day: 15
+  title: Troubleshooting Methodology and Phase 1 Lab
+  hook: Phase 1 complete. Today you learn the structured troubleshooting method every engineer uses — then prove your foundations in a hands-on mini-investigation.
+  level: Beginner
+  time: 120 min
+  lab: Linux and Windows VMs
+  goals:
+    - Apply a repeatable troubleshooting method to any problem
+    - Separate symptoms from root causes
+    - Use logs, processes and permissions together to solve a problem
+    - Complete a Phase 1 mini-investigation on Linux
+    - Review what you learned in Days 1–14
+  why:
+    - Incident response is troubleshooting | IR is structured problem-solving under pressure — the same method applies.
+    - Interviews test it | Every technical interview includes a scenario like a server that suddenly stopped working.
+    - It saves hours | A method beats random guessing and stops you breaking more things.
+  concepts:
+    - type: steps
+      eyebrow: The method
+      title: Six-step troubleshooting method
+      steps:
+        - Identify | Gather symptoms, ask what changed, reproduce it
+        - Theorize | List probable causes, simplest first
+        - Test | Confirm or rule out each theory
+        - Plan | Decide the fix and its impact
+        - Fix and verify | Apply it and confirm everything works
+        - Document | Record cause, fix and lessons learned
+    - type: cards
+      eyebrow: Where to look
+      title: The first five places to look
+      cards:
+        - Logs | journalctl, /var/log, Event Viewer — errors near the time of the problem.
+        - Processes | Is it running? Is something else using the port or the CPU?
+        - Disk and memory | df -h and free -h — full disks break everything.
+        - Permissions | Can the service account read its config and write its data?
+        - Recent changes | Updates, config edits, new deployments — apt history, git log.
+    - type: table
+      eyebrow: Phase 1 recap
+      title: What you can do now
+      head: [Area, You learned]
+      widths: [3.0, 9.13]
+      rows:
+        - Lab | Isolated VMs, NAT networks, snapshots and Docker labs
+        - Hardware and boot | UEFI, Secure Boot, TPM and firmware risks
+        - Linux | Files, users, permissions, SUID, processes, systemd, cron, logs, text processing
+        - Windows | Registry, services, UAC, NTFS, PowerShell, Event IDs, Sysmon
+        - macOS | Gatekeeper, SIP, TCC, LaunchAgents and the unified log
+        - Containers | Namespaces, cgroups and dangerous container settings
+  labs:
+    - title: Set up the broken server scenario
+      goal: Run this setup script, then pretend you don’t know what it did.
+      code: |
+        sudo apt install -y nginx
+        # Break things in three different ways
+        sudo chmod 000 /var/www/html/index.nginx-debian.html
+        sudo fallocate -l 1G /var/tmp/.cache_blob
+        (crontab -l 2>/dev/null; echo "*/2 * * * * systemctl stop nginx") | sudo crontab -
+        sudo systemctl stop nginx
+    - title: Investigate with the method
+      goal: Find all three problems. Symptoms first, then causes.
+      code: |
+        curl -I http://localhost
+        > curl: (7) Failed to connect to localhost port 80
+        systemctl status nginx --no-pager
+        journalctl -u nginx --since "30 min ago" --no-pager | tail
+        sudo crontab -l
+        ls -l /var/www/html/
+        find /var/tmp /tmp -size +100M -exec ls -lh {} \; 2>/dev/null
+    - title: Fix, verify and document
+      goal: Fix the root causes, not just the symptoms.
+      code: |
+        sudo crontab -r
+        sudo chmod 644 /var/www/html/index.nginx-debian.html
+        sudo rm /var/tmp/.cache_blob
+        sudo systemctl start nginx
+        curl -I http://localhost
+        > HTTP/1.1 200 OK
+  do:
+    - Ask what changed before anything else
+    - Change one thing at a time
+    - Keep a timeline while you investigate
+    - Write up the root cause afterwards
+  avoid:
+    - Restarting things until it works
+    - Fixing symptoms and ignoring the cause
+    - Making changes without a backup
+    - Skipping documentation because it’s fixed
+  cheat:
+    - systemctl status NAME ~~ Is the service running and why not?
+    - journalctl -u NAME --since "30 min ago" ~~ Recent logs for a service
+    - df -h / free -h ~~ Disk and memory pressure
+    - ss -tlnp ~~ What is listening on which port
+    - crontab -l / sudo crontab -l ~~ Scheduled jobs for user and root
+    - grep -i error /var/log/syslog | tail ~~ Recent system errors
+  quiz:
+    - What is the first question to ask when something breaks? | What changed? Recent updates, deployments or config edits are the most common causes.
+    - Why change one thing at a time? | So you know which change fixed or broke something.
+    - Why document after fixing? | To prevent repeats, share knowledge and build an evidence trail.
+  challenge: Write a full root-cause report for the broken server — timeline, symptoms, three root causes, fixes and how you would detect each one earlier.
+  deliver: A one-page incident report in days/day-015 — your first portfolio-grade write-up. Phase 1 complete!

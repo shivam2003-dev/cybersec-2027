@@ -113,7 +113,7 @@ function titleSlide(pres, d) {
   s.addText(`DAY ${pad3(d.day)} / 100  ·  ${phaseOf(d.day).toUpperCase()}`, {
     x: 0.7, y: 1.35, w: 6.6, h: 0.35, fontFace: MONO, fontSize: 13, bold: true, color: C.acc, charSpacing: 1, margin: 0, isTextBox: true, objectName: "eyebrow",
   });
-  const ts = fit([d.title], 6.3, 2.5, [44, 40, 36, 32, 28], { lh: 1.08, cw: 0.55 });
+  const ts = fit([d.title], 6.3, 2.45, [44, 40, 36, 32, 28], { lh: 1.12, cw: 0.62 });
   s.addText(d.title, { x: 0.7, y: 1.85, w: 6.3, h: 2.55, fontFace: HEAD, fontSize: ts, bold: true, color: C.ink, valign: "top", margin: 0, isTextBox: true, objectName: "title" });
   const hs = fit([d.hook], 6.1, 1.1, [20, 18, 16]);
   s.addText(d.hook, { x: 0.7, y: 4.5, w: 6.1, h: 1.1, fontFace: BODY, fontSize: hs, color: C.muted, valign: "top", margin: 0, isTextBox: true, objectName: "a1_hook" });
@@ -253,9 +253,9 @@ function tableSlide(pres, d, c, alt) {
   const head = c.head, rows = c.rows.map((r) => r.split(" | "));
   const ncol = head.length;
   const longestCell = Math.max(...rows.flat().map((x) => x.length));
-  const fs = rows.length > 7 || longestCell > 70 ? 14 : rows.length > 5 ? 15 : 16;
+  const fs = rows.length > 8 || longestCell > 75 ? 14 : rows.length > 6 || longestCell > 60 ? 16 : 18;
   const widths = c.widths || Array(ncol).fill(CW / ncol);
-  const data = [head.map((h) => ({ text: h, options: { bold: true, color: C.acc, fontFace: MONO, fontSize: 13, fill: { color: alt ? C.bg : C.bg2 } } }))];
+  const data = [head.map((h) => ({ text: h, options: { bold: true, color: C.acc, fontFace: MONO, fontSize: 14, fill: { color: alt ? C.bg : C.bg2 } } }))];
   rows.forEach((r, ri) => data.push(r.map((t, ci) => ({
     text: t, options: { color: ci === 0 ? C.ink : C.muted, bold: ci === 0, fontFace: ci === 0 && c.monoFirst ? MONO : BODY, fontSize: fs,
       fill: { color: ri % 2 ? (alt ? C.bg2 : C.bg) : (alt ? C.bg : C.panel) } },
@@ -296,9 +296,13 @@ function labSlide(pres, d, lab, idx, total) {
   s.addShape("line", { x: MX, y: ty + 0.46, w: CW, h: 0, line: { color: C.line, width: 1 }, objectName: "a1_sep" });
   const { runs, n, maxLen } = codeRuns(lab.code, lab.shell);
   const boxW = CW - 0.5, boxH = th - 0.75;
-  const byH = Math.floor((boxH * 72) / (n * 1.18));
-  const byW = Math.floor((boxW * 72) / (Math.max(maxLen, 20) * 0.6));
-  const fs = Math.max(10, Math.min(18, byH, byW));
+  const lens = lab.code.replace(/\s+$/, "").split("\n").map((l) => l.length + 4);
+  let fs = 12;
+  for (const cand of [18, 17, 16, 15, 14, 13, 12]) {
+    const cpl = Math.floor((boxW * 72) / (cand * 0.6));
+    const eff = lens.reduce((a, L) => a + Math.max(1, Math.ceil(L / cpl)), 0);
+    if ((eff * cand * 1.2) / 72 <= boxH) { fs = cand; break; }
+  }
   s.addText(runs, { x: MX + 0.25, y: ty + 0.6, w: boxW, h: boxH, fontFace: MONO, fontSize: fs, valign: "top", margin: 0, lineSpacingMultiple: 1.0, isTextBox: true, objectName: "a2_code" });
 }
 

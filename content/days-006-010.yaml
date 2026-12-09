@@ -1,0 +1,591 @@
+- day: 6
+  title: Linux Users, Groups and Permissions
+  hook: Most Linux privilege escalation comes down to one wrong permission. Learn to read and set them like a sysadmin — and spot them like an attacker.
+  level: Beginner
+  time: 75 min
+  lab: Ubuntu or Kali VM
+  goals:
+    - Explain users, groups, UIDs and GIDs and where Linux stores them
+    - Read rwx permissions in both symbolic and octal form
+    - Change ownership and permissions with chown and chmod
+    - Explain SUID, SGID, the sticky bit and umask
+    - Grant admin rights safely with sudo and audit who has them
+  why:
+    - Privilege escalation 101 | A writable script run by root, or a SUID binary, is often all an attacker needs to become root.
+    - Least privilege | Compliance frameworks and every cloud audit ask who can read, write and run what.
+    - Incident response | Knowing which account owns a file tells you who — or what — created it.
+  concepts:
+    - type: table
+      eyebrow: Identity files
+      title: Where Linux keeps users and groups
+      head: [File, Contains, Who can read it]
+      widths: [2.6, 6.0, 3.53]
+      monoFirst: true
+      rows:
+        - /etc/passwd | Username, UID, GID, home directory, shell | Everyone
+        - /etc/shadow | Password hashes and password ageing | root only
+        - /etc/group | Group names, GIDs and members | Everyone
+        - /etc/sudoers | Who can run what as root | root only (edit with visudo)
+        - /etc/sudoers.d/ | Drop-in sudo rules | root only
+    - type: cards
+      eyebrow: Reading permissions
+      title: Decoding -rwxr-x---
+      cards:
+        - First character | File type — dash for a file, d for a directory, l for a symlink.
+        - Owner (rwx) | The user who owns the file — here read, write and execute.
+        - Group (r-x) | Members of the file’s group — read and execute, no write.
+        - Others (---) | Everyone else — no access at all.
+        - Octal form | r=4, w=2, x=1 so rwxr-x--- is 750 and rw-r--r-- is 644.
+        - On directories | r lists names, w creates and deletes files, x lets you enter.
+    - type: cards
+      eyebrow: Special bits
+      title: SUID, SGID, sticky bit and umask
+      cards:
+        - SUID (4000) | Program runs as its owner. /usr/bin/passwd uses it to write /etc/shadow. A SUID root bug means root.
+        - SGID (2000) | Runs as the group, or new files inherit the directory’s group. Handy for shared folders.
+        - Sticky bit (1000) | In a shared directory like /tmp, only a file’s owner can delete it.
+        - umask | Default permissions for new files. 022 gives 644 files and 755 directories.
+    - type: compare
+      eyebrow: Admin rights
+      title: sudo done right versus done wrong
+      labels: [Good sudo hygiene, Dangerous sudo rules]
+      left:
+        - Members of the sudo or wheel group get admin rights
+        - Grant specific commands, not ALL, where you can
+        - Every sudo use is logged — check auth logs
+        - Edit rules only with visudo, which checks syntax
+      right:
+        - NOPASSWD ALL for normal users
+        - Allowing editors like vim or less as root — they can spawn a shell
+        - Allowing scripts that users can modify
+        - Shared admin accounts nobody owns
+  labs:
+    - title: Create users and groups
+      goal: Build a small team so you can test permissions properly.
+      code: |
+        sudo useradd -m -s /bin/bash alice
+        sudo useradd -m -s /bin/bash bob
+        sudo passwd alice
+        sudo groupadd soc
+        sudo usermod -aG soc alice
+        id alice
+        > uid=1001(alice) gid=1001(alice) groups=1001(alice),1002(soc)
+        getent passwd alice
+    - title: Set ownership and permissions
+      goal: Only the soc group should be able to read the case files.
+      code: |
+        sudo mkdir /srv/cases
+        sudo chown root:soc /srv/cases
+        sudo chmod 770 /srv/cases
+        ls -ld /srv/cases
+        > drwxrwx--- 2 root soc 4096 Jan 10 09:12 /srv/cases
+        # Test it — alice is in soc, bob is not
+        sudo -u alice touch /srv/cases/case-001.txt
+        sudo -u bob ls /srv/cases
+        > ls: cannot open directory '/srv/cases': Permission denied
+    - title: Hunt for risky permissions
+      goal: These are the exact checks attackers run after getting a shell.
+      code: |
+        # SUID binaries owned by root
+        find / -perm -4000 -type f -user root 2>/dev/null
+        # World-writable files outside /proc
+        find / -xdev -type f -perm -0002 2>/dev/null
+        # What can the current user run with sudo?
+        sudo -l
+        # Who is in the sudo group?
+        getent group sudo
+  do:
+    - Give each person their own account
+    - Use groups to grant access, not individual users
+    - Review SUID files and sudo rules regularly
+    - Use visudo for every sudoers change
+  avoid:
+    - chmod 777 to make an error go away
+    - NOPASSWD for everything
+    - Shared root passwords
+    - Leaving ex-employee accounts enabled
+  cheat:
+    - id / whoami / groups ~~ Who am I and which groups am I in
+    - useradd -m USER / usermod -aG GROUP USER ~~ Create a user, add them to a group
+    - chown user:group FILE ~~ Change owner and group
+    - chmod 750 FILE / chmod u+x FILE ~~ Set permissions (octal or symbolic)
+    - find / -perm -4000 2>/dev/null ~~ Find SUID files
+    - sudo -l ~~ List what you may run as root
+    - sudo visudo ~~ Safely edit sudo rules
+    - umask ~~ Show the default permission mask
+  quiz:
+    - What does chmod 640 give owner, group and others? | Owner read and write, group read only, others nothing.
+    - Why is a SUID root binary interesting to an attacker? | It runs with root privileges, so any bug or shell escape in it gives root.
+    - Where are Linux password hashes stored? | /etc/shadow, readable only by root.
+  challenge: Create a shared folder that the soc group can read and write, where users can’t delete each other’s files, and new files keep the soc group.
+  deliver: The commands you used (hint — SGID plus sticky bit) and ls -ld output in days/day-006.
+
+- day: 7
+  title: Linux Processes, Services and systemd
+  hook: Malware has to run somewhere. Learn to list, inspect and kill processes, and manage the services that start at boot — where persistence loves to hide.
+  level: Beginner
+  time: 75 min
+  lab: Ubuntu VM
+  goals:
+    - List and filter processes with ps, top, htop and pgrep
+    - Send signals and stop processes with kill, pkill and killall
+    - Manage services with systemctl — start, stop, enable and status
+    - Read service logs with journalctl
+    - Find unusual services and timers that could be persistence
+  why:
+    - Persistence lives here | Attackers love a systemd service or timer that quietly restarts their backdoor at every boot.
+    - Triage starts with ps | The first commands in any Linux incident are ps, ss and systemctl.
+    - Reliability is security | Understanding services keeps your detection tools, agents and logs running.
+  concepts:
+    - type: cards
+      eyebrow: Processes
+      title: What to look at in a process listing
+      cards:
+        - PID and PPID | Process ID and parent ID. An odd parent is a red flag.
+        - USER | Which account runs it. A web server running a shell as www-data is bad news.
+        - Command line | Full arguments, visible in /proc/PID/cmdline. Base64 blobs are suspicious.
+        - Binary path | /proc/PID/exe shows the real binary — even if the file was deleted.
+        - CPU and memory | Constant 100% CPU from an unknown process often means a cryptominer.
+        - Start time | Processes started at 3 a.m. by nobody deserve a closer look.
+    - type: table
+      eyebrow: Signals
+      title: Common signals and what they do
+      head: [Signal, Number, Effect]
+      widths: [2.5, 1.6, 8.03]
+      monoFirst: true
+      rows:
+        - SIGTERM | 15 | Polite stop — the default for kill, lets the program clean up
+        - SIGKILL | 9 | Immediate stop by the kernel, cannot be caught or ignored
+        - SIGHUP | 1 | Hang up — many daemons reload their config on it
+        - SIGSTOP | 19 | Pause the process (resume with SIGCONT) — useful before capturing its memory
+        - SIGINT | 2 | What Ctrl+C sends
+    - type: steps
+      eyebrow: systemd
+      title: How a service gets from disk to running
+      steps:
+        - Unit file | A .service file in /etc/systemd/system or /lib/systemd/system
+        - daemon-reload | systemd rereads unit files after a change
+        - enable | Creates a symlink so it starts at boot
+        - start | Runs ExecStart as the configured User
+        - journal | Output and errors go to journalctl -u NAME
+    - type: points
+      eyebrow: Persistence hunting
+      title: Where Linux persistence hides
+      points:
+        - Unit files in /etc/systemd/system with odd names or recent timestamps
+        - systemd timers — the modern cron — listed with systemctl list-timers
+        - User-level services in ~/.config/systemd/user that need no root
+        - Services whose ExecStart points into /tmp, /dev/shm or a home directory
+        - cron jobs, shell profile files and authorized_keys (Day 8 and Day 58)
+      key: Compare against a known-good baseline. On a fresh server, list every enabled service and keep it — then diff during an incident.
+  labs:
+    - title: Inspect running processes
+      goal: Practise the first two minutes of a Linux triage.
+      code: |
+        ps aux --sort=-%cpu | head
+        pgrep -a ssh
+        # Full command line and real binary of PID 1234
+        cat /proc/1234/cmdline | tr '\0' ' '; echo
+        ls -l /proc/1234/exe
+        # Pause, then kill a runaway process
+        sleep 9999 &
+        kill -STOP %1 && kill -9 %1
+    - title: Manage a service with systemctl
+      goal: Install a small web server and control it.
+      code: |
+        sudo apt install -y nginx
+        systemctl status nginx --no-pager
+        sudo systemctl stop nginx
+        sudo systemctl disable --now nginx
+        sudo systemctl enable --now nginx
+        # Logs for just this service since today
+        journalctl -u nginx --since today --no-pager
+    - title: Build — then hunt — a persistence service
+      goal: Create a harmless fake backdoor service and learn how to find it.
+      code: |
+        # Attacker view — a service that writes a heartbeat every 60s
+        sudo tee /etc/systemd/system/update-helper.service << 'EOF'
+        | [Service]
+        | ExecStart=/bin/bash -c 'while true; do date >> /tmp/.hb; sleep 60; done'
+        | [Install]
+        | WantedBy=multi-user.target
+        | EOF
+        sudo systemctl daemon-reload && sudo systemctl enable --now update-helper
+        # Defender view — recently changed units and their commands
+        find /etc/systemd/system -name '*.service' -mtime -1
+        systemctl cat update-helper
+  do:
+    - Baseline enabled services on every new server
+    - Check ExecStart paths and the User they run as
+    - Use SIGTERM first, SIGKILL only when needed
+    - Read journalctl before restarting a broken service
+  avoid:
+    - Killing an attacker’s process before capturing evidence
+    - Ignoring user-level services and timers
+    - Running services as root when a service user would do
+    - Restarting services in a loop without reading the logs
+  cheat:
+    - ps aux --sort=-%cpu ~~ All processes, busiest first
+    - pgrep -a NAME / pkill NAME ~~ Find or kill processes by name
+    - kill -15 PID / kill -9 PID ~~ Polite stop or force kill
+    - ls -l /proc/PID/exe ~~ Real binary behind a process
+    - systemctl status|start|stop|enable NAME ~~ Manage a service
+    - systemctl list-units --type=service --state=running ~~ Running services
+    - systemctl list-timers --all ~~ Scheduled systemd timers
+    - journalctl -u NAME -f ~~ Follow a service’s logs
+  quiz:
+    - What is the difference between SIGTERM and SIGKILL? | SIGTERM asks the process to exit and can be handled; SIGKILL is enforced by the kernel and cannot be caught.
+    - Why is a service with ExecStart in /tmp suspicious? | Legitimate services run binaries from system paths; /tmp is world-writable and a common malware drop zone.
+    - Which command shows scheduled systemd jobs? | systemctl list-timers --all
+  challenge: Find and fully remove the update-helper backdoor — stop it, disable it, delete the unit and its heartbeat file — and confirm it is gone after a reboot.
+  deliver: A short incident note in days/day-007 with detection commands, evidence and cleanup steps.
+
+- day: 8
+  title: Linux Packages, Logs and Scheduled Tasks
+  hook: Updates close holes, logs tell the story and cron runs the jobs. Today you master all three — the daily bread of Linux security work.
+  level: Beginner
+  time: 75 min
+  lab: Ubuntu VM
+  goals:
+    - Install, update and remove software safely with apt and dpkg
+    - Verify where packages come from and keep systems patched automatically
+    - Find and read key logs in /var/log and the systemd journal
+    - Schedule tasks with cron and understand crontab syntax
+    - Spot malicious cron entries used for persistence
+  why:
+    - Patching stops most attacks | Many breaches exploit vulnerabilities that already had a patch available.
+    - Logs are your evidence | No logs, no investigation. Knowing where they are is step one of every incident.
+    - Cron is an attacker favourite | A single crontab line can reinstall a cryptominer every minute.
+  concepts:
+    - type: compare
+      eyebrow: Package management
+      title: Safe versus risky ways to install software
+      labels: [Safe, Risky]
+      left:
+        - Official repositories via apt, signed with trusted GPG keys
+        - Vendor repositories added with a signed-by key file
+        - unattended-upgrades for automatic security updates
+        - Verify checksums of anything downloaded manually
+      right:
+        - curl https://site/install.sh piped straight into sudo bash
+        - Random .deb files from forums
+        - Disabling signature checks to fix an error
+        - Never patching because it might break something
+    - type: table
+      eyebrow: Logs
+      title: Linux logs every analyst should know
+      head: [Log, What it records]
+      widths: [3.6, 8.53]
+      monoFirst: true
+      rows:
+        - /var/log/auth.log | Logins, sudo use, SSH successes and failures (Debian/Ubuntu)
+        - /var/log/secure | The same on RHEL, Rocky and Fedora
+        - /var/log/syslog | General system messages
+        - /var/log/apt/history.log | Every package installed or removed, and by whom
+        - /var/log/nginx/access.log | Web requests — attacks show up here first
+        - journalctl | The systemd journal — everything, with powerful filters
+        - wtmp, btmp, lastlog | Successful logins, failed logins, last login per user
+    - type: cards
+      eyebrow: cron
+      title: Reading crontab syntax
+      cards:
+        - The five fields | Minute, hour, day of month, month, day of week — then the command.
+        - "*/5 * * * * | Every 5 minutes. A classic for miners and beacons."
+        - 30 2 * * 0 | 02:30 every Sunday — typical backup job.
+        - "@reboot | Runs once at every boot — a favourite for persistence."
+        - Where cron lives | crontab -l per user, /etc/crontab, /etc/cron.d and /var/spool/cron.
+        - Modern alternative | systemd timers, which you met yesterday.
+  labs:
+    - title: Patch and audit packages
+      goal: Keep the system patched and know exactly what changed.
+      code: |
+        sudo apt update
+        apt list --upgradable
+        sudo apt upgrade -y
+        # Automatic security updates
+        sudo apt install -y unattended-upgrades
+        sudo dpkg-reconfigure -plow unattended-upgrades
+        # What was installed recently?
+        grep -E 'Install|Remove' /var/log/apt/history.log | tail
+    - title: Investigate logins from the logs
+      goal: Answer the classic questions — who logged in, from where, and what failed.
+      code: |
+        # Failed SSH logins, grouped by source IP
+        sudo grep "Failed password" /var/log/auth.log | awk '{print $(NF-3)}' | sort | uniq -c | sort -nr
+        # sudo commands run today
+        journalctl _COMM=sudo --since today --no-pager
+        # Recent successful and failed logins
+        last -n 10
+        sudo lastb -n 10
+    - title: Create a cron job — then hunt cron persistence
+      goal: Schedule a harmless job, then look for it the way an investigator would.
+      code: |
+        # Run a disk-usage report every 5 minutes
+        (crontab -l 2>/dev/null; echo "*/5 * * * * df -h > /tmp/disk.txt") | crontab -
+        crontab -l
+        # Hunt — every user's crontab and system cron folders
+        for u in $(cut -d: -f1 /etc/passwd); do sudo crontab -l -u $u 2>/dev/null | sed "s/^/$u: /"; done
+        ls -la /etc/cron.* /etc/crontab
+        sudo grep -r "curl\|wget\|base64" /etc/cron* /var/spool/cron 2>/dev/null
+  do:
+    - Enable unattended security updates
+    - Forward logs off the box (Day 61)
+    - Review crontabs and timers on every server you own
+    - Use signed-by keys for third-party repositories
+  avoid:
+    - Piping scripts from the internet into sudo bash
+    - Deleting logs to free disk space
+    - Ignoring @reboot entries
+    - Skipping updates for months
+  cheat:
+    - sudo apt update && sudo apt upgrade ~~ Refresh and install updates
+    - apt list --installed | grep NAME ~~ Is a package installed?
+    - dpkg -L PACKAGE ~~ Files a package installed
+    - journalctl --since "1 hour ago" -p err ~~ Recent errors only
+    - last / sudo lastb ~~ Successful and failed logins
+    - crontab -l / crontab -e ~~ List or edit your cron jobs
+    - ls /etc/cron.d /etc/cron.daily ~~ System-wide scheduled jobs
+  quiz:
+    - Which log shows sudo use and SSH logins on Ubuntu? | /var/log/auth.log (or journalctl).
+    - What does the cron schedule */10 * * * * mean? | Run every 10 minutes.
+    - Why is curl piped into sudo bash risky? | You run unreviewed code from the internet as root; if the site or connection is compromised, so are you.
+  challenge: Write a one-line command that lists the top 5 IP addresses with failed SSH logins, then add a cron job that saves that report every hour.
+  deliver: The command, the crontab line and a sample report in days/day-008.
+
+- day: 9
+  title: Bash Text Processing for Security
+  hook: Logs are just text. With grep, awk, sed, sort and uniq you can answer most incident questions in one line — no SIEM required.
+  level: Beginner–Intermediate
+  time: 90 min
+  lab: Linux VM with sample logs
+  goals:
+    - Chain commands with pipes and redirect output to files
+    - Search with grep and regular expressions
+    - Extract fields with cut and awk
+    - Count and rank with sort, uniq and wc
+    - Clean and transform text with sed and tr
+  why:
+    - Speed in incidents | One pipeline can summarise millions of log lines in seconds.
+    - Works everywhere | Every Linux server, container and cloud shell has these tools — no install needed.
+    - Foundation for scripting | Day 87’s automation builds directly on these pipelines.
+  concepts:
+    - type: table
+      eyebrow: The toolbox
+      title: Seven tools that do 90% of log work
+      head: [Tool, What it does, Example]
+      widths: [1.8, 4.6, 5.73]
+      monoFirst: true
+      rows:
+        - grep | Find lines matching a pattern | grep -i "failed" auth.log
+        - "cut | Extract columns by delimiter | cut -d: -f1 /etc/passwd"
+        - awk | Field processing and logic | awk '{print $1}' access.log
+        - sort | Sort lines | sort -nr
+        - uniq | Collapse or count repeats | uniq -c
+        - sed | Find and replace, delete lines | sed 's/http:/https:/g'
+        - wc | Count lines, words, bytes | wc -l
+    - type: cards
+      eyebrow: Plumbing
+      title: Pipes and redirection
+      cards:
+        - Pipe | Sends one command’s output into the next — cmd1 | cmd2.
+        - "> and >> | Write output to a file, or append to it."
+        - 2>/dev/null | Throw away error messages.
+        - "2>&1 | Send errors to the same place as normal output."
+        - tee | Show output and save it to a file at the same time.
+        - xargs | Turn input lines into arguments for another command.
+    - type: points
+      eyebrow: Regular expressions
+      title: Regex patterns analysts use daily
+      points:
+        - "^ and $ anchor the start and end of a line"
+        - "IPv4 address — grep -Eo '([0-9]{1,3}\\.){3}[0-9]{1,3}'"
+        - "Email address — grep -Eio '[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}'"
+        - Base64 blobs — long runs of A–Z, a–z, 0–9, plus and slash
+        - grep -E enables extended regex; -o prints only the match; -c counts
+      key: Test regexes on a small sample before running them across gigabytes of logs — and keep the ones that work in a personal cheat file.
+    - type: steps
+      eyebrow: Thinking in pipelines
+      title: Build a pipeline one stage at a time
+      steps:
+        - Filter | grep the lines you care about
+        - Extract | awk or cut the field you need
+        - Sort | Put identical values together
+        - Count | uniq -c gives a count per value
+        - Rank | sort -nr and head show the top results
+  labs:
+    - title: Get sample logs
+      goal: Use a real web access log so the patterns look like production.
+      code: |
+        mkdir -p ~/lab/day09 && cd ~/lab/day09
+        # Sample Apache/Nginx logs from the Elastic examples repository
+        wget -q https://raw.githubusercontent.com/elastic/examples/master/Common%20Data%20Formats/nginx_logs/nginx_logs -O access.log
+        wc -l access.log
+        head -3 access.log
+    - title: Answer questions with one-liners
+      goal: Each line answers a question a SOC lead would actually ask.
+      code: |
+        # Top 10 client IPs
+        awk '{print $1}' access.log | sort | uniq -c | sort -nr | head
+        # Status code breakdown
+        awk '{print $9}' access.log | sort | uniq -c | sort -nr
+        # Requests that look like scanners or exploits
+        grep -Ei "wp-login|\.env|/etc/passwd|union.*select|<script" access.log | head
+        # Unique user agents, most common first
+        awk -F'"' '{print $6}' access.log | sort | uniq -c | sort -nr | head
+    - title: Transform and save results
+      goal: Turn raw output into a clean CSV report you could hand to a manager.
+      code: |
+        # IP,count as CSV
+        awk '{print $1}' access.log | sort | uniq -c | sort -nr | awk '{print $2","$1}' > top_ips.csv
+        head -3 top_ips.csv
+        # Mask the last octet before sharing (privacy)
+        sed -E 's/([0-9]+\.[0-9]+\.[0-9]+)\.[0-9]+/\1.x/' top_ips.csv | head -3
+        # Save and display at the same time
+        grep -c " 404 " access.log | tee count_404.txt
+  do:
+    - Build pipelines one stage at a time
+    - Save useful one-liners in a cheat file
+    - Use less with large files instead of cat
+    - Quote patterns to stop the shell expanding them
+  avoid:
+    - Editing original evidence logs in place with sed -i
+    - Regexes you haven’t tested on a sample
+    - Forgetting sort before uniq
+    - Loading huge logs into a text editor
+  cheat:
+    - grep -Ei "pat1|pat2" FILE ~~ Case-insensitive search for either pattern
+    - awk '{print $1}' FILE ~~ Print the first field
+    - cut -d, -f2 FILE ~~ Second column of a CSV
+    - sort | uniq -c | sort -nr | head ~~ Count and rank values
+    - sed 's/old/new/g' FILE ~~ Replace text in the output stream
+    - tr 'a-z' 'A-Z' ~~ Translate characters
+    - CMD | tee out.txt ~~ Display and save output
+    - CMD 2>/dev/null ~~ Hide error messages
+  quiz:
+    - Why must you sort before using uniq -c? | uniq only collapses adjacent duplicate lines, so identical values must be next to each other.
+    - What does awk '{print $9}' print from a web access log? | The 9th space-separated field — the HTTP status code.
+    - What does 2>/dev/null do? | Discards error output (file descriptor 2) so only normal output is shown.
+  challenge: From access.log, find the 5 IPs with the most 404 errors and the most common URL each of them requested.
+  deliver: Your pipeline and its output in days/day-009/answers.md.
+
+- day: 10
+  title: Windows Fundamentals — Filesystem, Registry and Services
+  hook: Most corporate endpoints run Windows — and so does most ransomware. Learn where Windows keeps its secrets and how attackers abuse them.
+  level: Beginner
+  time: 90 min
+  lab: Windows 11 evaluation VM
+  goals:
+    - Navigate the Windows filesystem and know the security-relevant folders
+    - Explain the registry — hives, keys and values — and read it from PowerShell
+    - Manage services and see what starts automatically
+    - Find common persistence locations — Run keys, startup folder, scheduled tasks
+    - Use Sysinternals Autoruns to review everything that starts at boot
+  why:
+    - It runs the enterprise | Laptops, file servers and Active Directory are mostly Windows — so are most SOC alerts.
+    - Ransomware targets it | Nearly every ransomware family is built for Windows.
+    - Persistence is everywhere | Registry Run keys, services and scheduled tasks are among the most-used ATT&CK techniques.
+  concepts:
+    - type: table
+      eyebrow: Filesystem
+      title: Folders that matter for security
+      head: [Path, Why it matters]
+      widths: [5.0, 7.13]
+      monoFirst: true
+      rows:
+        - C:\Windows\System32 | Core binaries — attackers masquerade as files here
+        - C:\Windows\System32\config | Registry hive files, including SAM
+        - C:\Users\NAME\AppData | Per-user app data — malware loves Roaming and Local\Temp
+        - C:\ProgramData | Hidden, writable by many apps — common drop location
+        - C:\Windows\Temp | Temporary files, frequently abused
+        - C:\Windows\Prefetch | Evidence of what executed (forensics, Day 69)
+    - type: cards
+      eyebrow: Registry
+      title: The registry in one slide
+      cards:
+        - HKLM | HKEY_LOCAL_MACHINE — machine-wide settings, services, software.
+        - HKCU | HKEY_CURRENT_USER — the logged-in user’s settings.
+        - Keys and values | Keys are folders; values hold data — strings, numbers, binaries.
+        - Hive files | Stored on disk as SAM, SYSTEM, SOFTWARE and NTUSER.DAT.
+        - Run keys | ...\CurrentVersion\Run starts programs at logon. Top persistence spot.
+        - Tools | regedit, reg.exe and PowerShell’s HKLM and HKCU drives.
+    - type: points
+      eyebrow: Persistence
+      title: Where Windows persistence hides
+      points:
+        - Registry Run and RunOnce keys in HKLM and HKCU
+        - The Startup folder for each user and for all users
+        - Services set to start automatically, especially with odd binary paths
+        - Scheduled tasks triggered at logon or on a timer
+        - WMI event subscriptions — stealthy and fileless
+      key: Autoruns from Sysinternals shows all of these in one place. Hide Microsoft entries and anything left deserves a look.
+    - type: compare
+      eyebrow: Services
+      title: Normal versus suspicious services
+      labels: [Usually normal, Investigate]
+      left:
+        - Binary in C:\Windows\System32 or Program Files
+        - Signed by Microsoft or a known vendor
+        - Runs as LocalService or NetworkService
+        - Description and company name filled in
+      right:
+        - Binary in AppData, Temp or ProgramData
+        - Unsigned or random-looking name
+        - Created recently, especially during an incident window
+        - Runs cmd.exe or powershell.exe with encoded arguments
+  labs:
+    - title: Explore the filesystem and registry
+      goal: Run in PowerShell. Registry paths work like folders.
+      shell: ps
+      code: |
+        Get-ChildItem C:\Users -Force
+        Get-ChildItem $env:TEMP | Sort-Object LastWriteTime -Descending | Select-Object -First 5
+        # Registry Run keys — machine and user
+        Get-ItemProperty "HKLM:\Software\Microsoft\Windows\CurrentVersion\Run"
+        Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+        # Windows version and build
+        Get-ComputerInfo | Select-Object OsName, OsVersion
+    - title: Review services and scheduled tasks
+      goal: List what starts automatically and where its binary lives.
+      shell: ps
+      code: |
+        Get-Service | Where-Object StartType -eq Automatic | Select-Object -First 10
+        # Service binary paths — look for AppData, Temp, ProgramData
+        Get-CimInstance Win32_Service | Select-Object Name, StartMode, PathName | Format-Table -AutoSize
+        # Scheduled tasks that are not Microsoft’s
+        Get-ScheduledTask | Where-Object TaskPath -notlike "\Microsoft*" | Select-Object TaskName, State
+    - title: Plant and find a Run-key persistence
+      goal: Create harmless persistence, then catch it with Autoruns and PowerShell.
+      shell: ps
+      code: |
+        # Attacker view — launch Notepad at every logon
+        New-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "Updater" -Value "notepad.exe"
+        # Defender view — find it
+        Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" | Select-Object Updater
+        # Download Sysinternals Autoruns from learn.microsoft.com and run autorunsc
+        .\autorunsc64.exe -a * -m -nobanner
+        # Clean up
+        Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "Updater"
+  do:
+    - Use Autoruns with Hide Microsoft entries enabled
+    - Check service paths and signatures
+    - Export registry keys before editing them
+    - Learn PowerShell, not just the GUI
+  avoid:
+    - Editing the registry without a backup
+    - Trusting a file because it is named svchost.exe
+    - Ignoring HKCU persistence because it isn’t admin-level
+    - Disabling Defender to install tools
+  cheat:
+    - Get-ChildItem -Force ~~ List files, including hidden
+    - Get-ItemProperty HKCU:\...\Run ~~ Read registry values
+    - reg query HKLM\...\Run ~~ Same from cmd.exe
+    - Get-Service / Get-CimInstance Win32_Service ~~ Services and their binary paths
+    - Get-ScheduledTask ~~ List scheduled tasks
+    - autorunsc64.exe -a * -m ~~ Everything that auto-starts, non-Microsoft
+    - Get-AuthenticodeSignature FILE ~~ Check a file’s digital signature
+  quiz:
+    - Which registry key is a classic logon persistence location? | HKCU or HKLM\Software\Microsoft\Windows\CurrentVersion\Run
+    - Why is a service binary in C:\Users\Public suspicious? | Legitimate services run from System32 or Program Files; user-writable paths suggest malware.
+    - Which free tool lists every auto-start location in one view? | Sysinternals Autoruns (autorunsc on the command line).
+  challenge: Run Autoruns on your Windows VM, hide Microsoft entries, and research every remaining entry until you can explain why it is there.
+  deliver: A table of each non-Microsoft auto-start entry with its location, publisher and verdict in days/day-010.

@@ -339,7 +339,7 @@ function cheatSlide(pres, d) {
   rows.forEach(([cmd, desc], i) => {
     const y = 1.95 + i * rowH, st = Math.min(i + 1, 9);
     s.addShape("rect", { x: MX, y, w: CW, h: rowH - 0.06, fill: { color: i % 2 ? C.bg : C.panel }, line: { color: i % 2 ? C.bg : C.panel }, objectName: nm(st, "r" + i) });
-    s.addText(cmd, { x: MX + 0.2, y, w: cmdW - 0.2, h: rowH - 0.06, fontFace: MONO, fontSize: Math.max(13, mfs), color: C.acc, valign: "middle", margin: 0, isTextBox: true, objectName: nm(st, "c" + i) });
+    s.addText(cmd, { x: MX + 0.2, y, w: cmdW - 0.2, h: rowH - 0.06, fontFace: MONO, fontSize: Math.max(14, mfs), color: C.acc, valign: "middle", margin: 0, isTextBox: true, objectName: nm(st, "c" + i) });
     s.addText(desc, { x: MX + cmdW + 0.2, y, w: CW - cmdW - 0.4, h: rowH - 0.06, fontFace: BODY, fontSize: fs, color: C.ink, valign: "middle", margin: 0, isTextBox: true, objectName: nm(st, "d" + i) });
   });
 }

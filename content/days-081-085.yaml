@@ -1,0 +1,515 @@
+- day: 81
+  title: Kubernetes Security
+  hook: Kubernetes runs much of the modern internet — and a single misconfiguration can hand over the whole cluster. Learn RBAC, pod security, network policies and how to audit a cluster.
+  level: Advanced
+  time: 150 min
+  lab: kind or minikube, kubectl, kube-bench, Kubescape
+  goals:
+    - Map the Kubernetes attack surface — API server, kubelet, etcd, workloads
+    - Write least-privilege RBAC roles and bindings
+    - Enforce Pod Security Standards
+    - Isolate workloads with NetworkPolicies
+    - Audit a cluster with kube-bench and Kubescape
+  why:
+    - Cluster-admin is total control | One over-privileged service account can take over every workload and secret.
+    - Secrets live here | Kubernetes Secrets are only base64-encoded unless encryption at rest is enabled.
+    - High-value skill | Kubernetes security knowledge (CKS) is among the best-paid cloud security specialisms.
+  concepts:
+    - type: cards
+      eyebrow: Attack surface
+      title: Where Kubernetes gets attacked
+      cards:
+        - API server | Anonymous access or leaked kubeconfig files give control.
+        - RBAC | Wildcard roles and cluster-admin bindings for apps.
+        - Workloads | Privileged pods, hostPath mounts and host networking enable escape.
+        - Service account tokens | Auto-mounted tokens let a compromised pod call the API.
+        - Secrets and etcd | Unencrypted etcd exposes every secret.
+        - Supply chain | Untrusted images and Helm charts.
+    - type: table
+      eyebrow: Pod Security Standards
+      title: Pod Security Standards levels
+      head: [Level, Allows, Use for]
+      widths: [2.4, 5.6, 4.13]
+      rows:
+        - Privileged | Everything, including host access | System components only
+        - Baseline | Blocks known escalations like privileged and hostPath | Most general workloads
+        - Restricted | Non-root, no capabilities, seccomp required | Security-sensitive apps — the goal
+    - type: compare
+      eyebrow: Defense in depth
+      title: Cluster hardening checklist
+      labels: [Control plane and identity, Workloads and network]
+      left:
+        - RBAC least privilege — no wildcards
+        - Disable anonymous API access and protect kubeconfigs
+        - Encrypt Secrets at rest or use an external vault
+        - Enable audit logging on the API server
+      right:
+        - Enforce the restricted Pod Security Standard
+        - Default-deny NetworkPolicies per namespace
+        - automountServiceAccountToken false unless needed
+        - Admission control — Kyverno or Gatekeeper — for signed images
+  labs:
+    - title: Create a lab cluster
+      goal: kind runs Kubernetes inside Docker.
+      code: |
+        curl -Lo kind https://kind.sigs.k8s.io/dl/latest/kind-linux-amd64 && chmod +x kind && sudo mv kind /usr/local/bin/
+        kind create cluster --name lab
+        kubectl get nodes
+        # Who can do what? Check for dangerous permissions
+        kubectl auth can-i --list --as=system:serviceaccount:default:default
+        kubectl get clusterrolebindings -o wide | grep cluster-admin
+    - title: Enforce pod security and network isolation
+      goal: Label a namespace restricted and deny all traffic by default.
+      code: |
+        kubectl create ns app
+        kubectl label ns app pod-security.kubernetes.io/enforce=restricted
+        # This privileged pod is now rejected
+        kubectl -n app run bad --image=nginx --privileged
+        > Error from server (Forbidden): violates PodSecurity "restricted:latest"
+        kubectl -n app apply -f - << 'EOF'
+        | apiVersion: networking.k8s.io/v1
+        | kind: NetworkPolicy
+        | metadata: { name: default-deny }
+        | spec: { podSelector: {}, policyTypes: [Ingress, Egress] }
+        | EOF
+    - title: Audit the cluster
+      goal: CIS benchmark and NSA/CISA hardening checks.
+      code: |
+        kubectl apply -f https://raw.githubusercontent.com/aquasecurity/kube-bench/main/job.yaml
+        kubectl logs job/kube-bench | grep -E "\[FAIL\]" | head
+        curl -s https://raw.githubusercontent.com/kubescape/kubescape/master/install.sh | bash
+        kubescape scan framework nsa --exclude-namespaces kube-system
+  do:
+    - Least-privilege RBAC with namespace-scoped roles
+    - Enforce restricted pod security
+    - Default-deny network policies
+    - Audit regularly with kube-bench and Kubescape
+  avoid:
+    - Binding apps to cluster-admin
+    - Privileged pods and hostPath mounts
+    - Exposing the API server or dashboard publicly
+    - Storing secrets unencrypted in etcd or Git
+  cheat:
+    - kubectl auth can-i --list --as=USER ~~ What can an identity do?
+    - kubectl get clusterrolebindings -o wide ~~ Cluster-wide bindings
+    - kubectl label ns NS pod-security.kubernetes.io/enforce=restricted ~~ Enforce PSS
+    - kubectl get networkpolicy -A ~~ All network policies
+    - kube-bench / kubescape scan ~~ Cluster audits
+  quiz:
+    - Why is a privileged pod dangerous? | It has almost full access to the host and can escape the container.
+    - Are Kubernetes Secrets encrypted by default? | No — they are base64-encoded in etcd unless encryption at rest is configured.
+    - What does a default-deny NetworkPolicy do? | Blocks all pod traffic in the namespace until specific flows are allowed.
+  challenge: Deploy a two-tier app in kind with restricted pod security, network policies allowing only frontend-to-backend traffic and least-privilege RBAC.
+  deliver: Manifests and a Kubescape score before and after in days/day-081.
+
+- day: 82
+  title: Infrastructure as Code Security
+  hook: Infrastructure is now code — so its security bugs can be caught before anything is deployed. Scan Terraform, enforce policy as code and stop misconfigurations at the pull request.
+  level: Intermediate
+  time: 120 min
+  lab: Terraform, Checkov, tfsec/Trivy, OPA Conftest
+  goals:
+    - Explain why IaC changes cloud security
+    - Scan Terraform with Checkov and Trivy
+    - Protect Terraform state and secrets
+    - Write a custom policy with Conftest and Rego
+    - Detect drift between code and reality
+  why:
+    - Shift left | Fixing a public bucket in a pull request is cheaper than after a breach.
+    - Scale | One insecure module copied across 50 projects means 50 vulnerabilities.
+    - State files hold secrets | Terraform state can contain passwords and keys in plain text.
+  concepts:
+    - type: cards
+      eyebrow: Risks
+      title: Common IaC security problems
+      cards:
+        - Insecure defaults | Public buckets, open security groups, unencrypted disks.
+        - Hard-coded secrets | Passwords and keys written in .tf files.
+        - Exposed state | terraform.tfstate in Git or a public bucket.
+        - Untrusted modules | Third-party modules pulled without review or pinning.
+        - Over-privileged pipelines | CI roles with admin rights to every account.
+        - Drift | Manual console changes not reflected in code.
+    - type: steps
+      eyebrow: Pipeline
+      title: Secure IaC workflow
+      steps:
+        - Write | Use approved, pinned modules
+        - Pre-commit | Lint and scan locally
+        - Pull request | Checkov or Trivy plus policy checks
+        - Plan review | Human approves terraform plan output
+        - Apply | From CI with a scoped role; state in an encrypted, locked backend
+    - type: compare
+      eyebrow: State
+      title: Terraform state — wrong versus right
+      labels: [Wrong, Right]
+      left:
+        - Local terraform.tfstate committed to Git
+        - Shared by email or chat
+        - No locking — concurrent applies corrupt it
+        - Anyone can read the secrets inside
+      right:
+        - Remote backend — S3 with DynamoDB lock, GCS, Azure Storage
+        - Encryption at rest and versioning
+        - Access limited to the pipeline role
+        - Secrets pulled from a vault, not stored in code
+  labs:
+    - title: Scan insecure Terraform
+      goal: Write a deliberately bad config and let the scanners find the problems.
+      code: |
+        cat > main.tf << 'EOF'
+        | resource "aws_s3_bucket" "logs" { bucket = "nullroute-lab-logs" }
+        | resource "aws_security_group" "web" {
+        |   ingress { from_port = 22  to_port = 22  protocol = "tcp"  cidr_blocks = ["0.0.0.0/0"] }
+        | }
+        | EOF
+        pip install checkov --break-system-packages && checkov -d . --compact
+        trivy config .
+    - title: Policy as code with Conftest
+      goal: Your own rule — no SSH open to the internet.
+      code: |
+        mkdir policy && cat > policy/ssh.rego << 'EOF'
+        | package main
+        | deny contains msg if {
+        |   r := input.resource.aws_security_group[name]
+        |   ing := r.ingress[_]
+        |   ing.from_port == 22
+        |   ing.cidr_blocks[_] == "0.0.0.0/0"
+        |   msg := sprintf("SSH open to the world in %s", [name])
+        | }
+        | EOF
+        conftest test main.tf --parser hcl2
+    - title: Catch secrets and drift
+      goal: Secrets never belong in .tf files; drift shows manual changes.
+      code: |
+        gitleaks detect -s . -v
+        terraform plan -refresh-only -detailed-exitcode
+        # Exit code 2 means real infrastructure differs from the code
+        echo $?
+  do:
+    - Scan IaC in every pull request
+    - Pin module and provider versions
+    - Store state remotely, encrypted and locked
+    - Detect drift on a schedule
+  avoid:
+    - Committing terraform.tfstate
+    - Secrets in variables files
+    - Applying from laptops with admin credentials
+    - Suppressing scanner findings without a documented reason
+  cheat:
+    - checkov -d DIR ~~ Scan IaC for misconfigurations
+    - trivy config DIR ~~ IaC scanning with Trivy
+    - conftest test FILE --parser hcl2 ~~ Custom Rego policies
+    - terraform plan -refresh-only ~~ Detect drift
+    - "#checkov:skip=CKV_ID:reason ~~ Documented suppression"
+  quiz:
+    - Why is Terraform state sensitive? | It can contain resource attributes including passwords and keys in plain text.
+    - What does policy as code mean? | Writing security rules as code that automatically checks configurations, for example in Rego.
+    - What is drift? | When real infrastructure differs from what the code describes, usually from manual changes.
+  challenge: Add Checkov and a custom Conftest policy to a GitHub Actions workflow that fails pull requests with critical IaC findings.
+  deliver: The workflow file and a failing then passing PR screenshot in days/day-082.
+
+- day: 83
+  title: DevSecOps and CI/CD Pipeline Security
+  hook: Security that waits for the end of the project loses. DevSecOps builds checks into every commit — SAST, SCA, secrets scanning, DAST — and secures the pipeline itself.
+  level: Intermediate
+  time: 120 min
+  lab: GitHub repo with Actions, Semgrep, Trivy, gitleaks, ZAP
+  goals:
+    - Map security checks to each stage of the pipeline
+    - Run SAST with Semgrep and SCA with Trivy or Dependabot
+    - Block secrets with pre-commit and CI scanning
+    - Run a baseline DAST scan with OWASP ZAP
+    - Harden the CI/CD system — tokens, runners and permissions
+  why:
+    - Pipelines are targets | Compromised CI systems and GitHub Actions have led to major supply-chain incidents.
+    - Developers fix faster | Findings in the pull request get fixed far more often than findings in a PDF.
+    - Your daily work | DevSecOps is where DevOps engineers grow into security roles.
+  concepts:
+    - type: table
+      eyebrow: Stages
+      title: Security checks across the pipeline
+      head: [Stage, Check, Example tools]
+      widths: [2.4, 5.0, 4.73]
+      rows:
+        - Code | IDE linting, pre-commit secrets checks | SonarQube for IDE, gitleaks
+        - Commit / PR | SAST and secrets scanning | Semgrep, CodeQL, SonarQube
+        - Build | SCA and SBOM | Trivy, Dependabot, Syft
+        - Package | Image scanning and signing | Trivy, Cosign
+        - Deploy | IaC and policy checks | Checkov, Kyverno
+        - Run | DAST and runtime monitoring | OWASP ZAP, Falco
+    - type: cards
+      eyebrow: Pipeline hardening
+      title: Securing the pipeline itself
+      cards:
+        - Least-privilege tokens | permissions blocks in GitHub Actions; no broad PATs.
+        - OIDC to cloud | Short-lived cloud credentials instead of stored keys.
+        - Pin actions by SHA | A tag can be moved to malicious code; a commit SHA can’t.
+        - Protected branches | Required reviews and status checks before merge.
+        - Isolated runners | Ephemeral runners; no self-hosted runners on public repos.
+        - Untrusted PRs | Never run pull_request_target with secrets on fork code.
+    - type: compare
+      eyebrow: Testing types
+      title: SAST, SCA and DAST
+      labels: [Static (SAST and SCA), Dynamic (DAST)]
+      left:
+        - Reads source code and dependencies
+        - Runs early — every commit
+        - Finds injection patterns and vulnerable libraries
+        - Can produce false positives without context
+      right:
+        - Attacks the running application
+        - Runs later — staging environments
+        - Finds real runtime issues like missing headers
+        - Misses code paths it never reaches
+  labs:
+    - title: SAST and secrets locally
+      goal: Run the same checks developers get in the pipeline.
+      code: |
+        pip install semgrep pre-commit --break-system-packages
+        semgrep scan --config p/owasp-top-ten --config p/secrets .
+        cat > .pre-commit-config.yaml << 'EOF'
+        | repos:
+        |   - repo: https://github.com/gitleaks/gitleaks
+        |     rev: v8.24.0
+        |     hooks: [{ id: gitleaks }]
+        | EOF
+        pre-commit install && pre-commit run --all-files
+    - title: A secure GitHub Actions workflow
+      goal: Least-privilege permissions, pinned actions and security gates.
+      code: |
+        cat > .github/workflows/security.yml << 'EOF'
+        | name: security
+        | on: [pull_request]
+        | permissions: { contents: read }
+        | jobs:
+        |   scan:
+        |     runs-on: ubuntu-latest
+        |     steps:
+        |       - uses: actions/checkout@<full-commit-sha>
+        |       - run: pipx run semgrep scan --config p/default --error
+        |       - run: docker run --rm -v $PWD:/src aquasec/trivy fs --exit-code 1 --severity CRITICAL /src
+        | EOF
+    - title: Baseline DAST with OWASP ZAP
+      goal: Passive scan of Juice Shop for quick wins.
+      code: |
+        docker run --rm --network host -v $PWD:/zap/wrk ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://127.0.0.1:3000 -r zap-report.html
+        ls -la zap-report.html
+  do:
+    - Give developers fast feedback in the pull request
+    - Fail builds only on high-confidence, high-severity issues
+    - Pin third-party actions to commit SHAs
+    - Use OIDC instead of stored cloud keys
+  avoid:
+    - Flooding developers with low-value findings
+    - Long-lived admin tokens in CI secrets
+    - Running untrusted fork code with secrets
+    - Treating a green pipeline as proof of security
+  cheat:
+    - semgrep scan --config p/owasp-top-ten ~~ SAST with community rules
+    - trivy fs --severity CRITICAL . ~~ Dependency and secret scan
+    - gitleaks detect ~~ Secrets in Git history
+    - zap-baseline.py -t URL ~~ Passive DAST scan
+    - "permissions: { contents: read } ~~ Least-privilege GitHub token"
+  quiz:
+    - Why pin GitHub Actions to a commit SHA? | Tags can be moved to malicious code; a full SHA always refers to the same code.
+    - What is the difference between SAST and DAST? | SAST analyses source code without running it; DAST attacks the running application.
+    - Why use OIDC from CI to the cloud? | It issues short-lived credentials per job, so no long-lived keys are stored.
+  challenge: Build a security pipeline for one of your repos with SAST, SCA, secrets scanning and a DAST stage, then fix everything it finds at high severity.
+  deliver: Pipeline file, first results and fixes in days/day-083.
+
+- day: 84
+  title: Software Supply Chain Security
+  hook: SolarWinds, Log4Shell, the xz backdoor — attackers love the supply chain because one compromise reaches thousands of victims. Learn SBOMs, signing, SLSA and dependency hygiene.
+  level: Intermediate–Advanced
+  time: 120 min
+  lab: Syft, Grype, Cosign, OpenSSF Scorecard
+  goals:
+    - Explain the main supply-chain attack types
+    - Generate and use SBOMs with Syft
+    - Scan SBOMs for vulnerabilities with Grype
+    - Sign and verify container images with Cosign
+    - Assess open-source projects with OpenSSF Scorecard and SLSA levels
+  why:
+    - One bug, everywhere | Log4Shell showed how one library can affect a huge share of the world’s software.
+    - Malicious packages | Typosquatted and hijacked npm and PyPI packages are published constantly.
+    - Regulation | US federal rules, the EU Cyber Resilience Act and Indian sector regulators increasingly expect SBOMs.
+  concepts:
+    - type: cards
+      eyebrow: Attacks
+      title: How supply chains get attacked
+      cards:
+        - Build system compromise | Attackers inject code into the vendor’s build (SolarWinds).
+        - Maintainer takeover | A trusted maintainer account adds a backdoor (xz-utils).
+        - Typosquatting | requests vs reqeusts — malicious lookalike packages.
+        - Dependency confusion | A public package overrides an internal one with the same name.
+        - Vulnerable components | Known bugs in libraries you depend on (Log4Shell).
+        - Compromised CI actions | A popular GitHub Action changed to steal secrets.
+    - type: steps
+      eyebrow: SLSA
+      title: Supply-chain Levels for Software Artifacts
+      steps:
+        - Build L0 | No guarantees
+        - Build L1 | Provenance exists — how the artefact was built
+        - Build L2 | Signed provenance from a hosted build service
+        - Build L3 | Hardened, isolated builds that resist tampering
+    - type: compare
+      eyebrow: Controls
+      title: Consumer versus producer controls
+      labels: [When you consume software, When you produce software]
+      left:
+        - Keep an SBOM for every application
+        - Pin and verify dependencies with lockfiles and hashes
+        - Use private registries or proxies
+        - Monitor new CVEs against your SBOMs
+      right:
+        - Sign releases and container images
+        - Publish SBOMs and provenance
+        - Protect maintainer accounts with phishing-resistant MFA
+        - Harden the build pipeline (Day 83)
+  labs:
+    - title: Generate and scan an SBOM
+      goal: Know exactly what is inside an image.
+      code: |
+        curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh -s -- -b /usr/local/bin
+        curl -sSfL https://raw.githubusercontent.com/anchore/grype/main/install.sh | sh -s -- -b /usr/local/bin
+        syft nginx:latest -o cyclonedx-json > nginx.sbom.json
+        jq '.components | length' nginx.sbom.json
+        grype sbom:nginx.sbom.json --only-fixed --fail-on high
+    - title: Sign and verify an image with Cosign
+      goal: Keyless signing uses your OIDC identity; key-based shown for the lab.
+      code: |
+        cosign generate-key-pair
+        docker tag myapp:secure localhost:5000/myapp:1.0 && docker push localhost:5000/myapp:1.0
+        cosign sign --key cosign.key localhost:5000/myapp:1.0
+        cosign verify --key cosign.pub localhost:5000/myapp:1.0 | jq '.[0].critical.identity'
+    - title: Assess an open-source dependency
+      goal: OpenSSF Scorecard rates project security practices.
+      code: |
+        docker run -e GITHUB_AUTH_TOKEN=$GH_TOKEN gcr.io/openssf/scorecard:stable --repo=github.com/expressjs/express --format json | jq '.score, (.checks[] | {name, score})' | head -30
+        # Check a package before installing — age, maintainers, install scripts
+        npm view left-pad time maintainers scripts
+  do:
+    - Generate SBOMs in every build
+    - Pin dependencies and verify checksums
+    - Sign artefacts and verify before deploy
+    - Review new dependencies before adding them
+  avoid:
+    - Installing packages from copied commands without checking names
+    - Floating versions like latest or caret ranges in production
+    - Trusting popularity as proof of safety
+    - Ignoring install scripts in npm packages
+  cheat:
+    - syft IMAGE -o cyclonedx-json ~~ Generate an SBOM
+    - grype sbom:FILE ~~ Scan an SBOM for CVEs
+    - cosign sign / cosign verify ~~ Sign and verify artefacts
+    - scorecard --repo=URL ~~ OpenSSF project security score
+    - npm audit / pip-audit ~~ Known-vulnerable dependencies
+  quiz:
+    - What is an SBOM? | A software bill of materials — an inventory of every component and version in a piece of software.
+    - What is dependency confusion? | A build pulls a malicious public package with the same name as an internal one.
+    - What does image signing prove? | That the image came from the expected signer and hasn’t been altered.
+  challenge: Produce SBOMs for two of your projects, scan them, fix or document every high finding and sign the resulting image.
+  deliver: SBOMs, scan results and signature verification in days/day-084.
+
+- day: 85
+  title: Secrets Management with HashiCorp Vault
+  hook: Hard-coded passwords and API keys are one of the most common ways attackers move from code to production. Learn to store, rotate and issue secrets dynamically with Vault.
+  level: Intermediate–Advanced
+  time: 120 min
+  lab: HashiCorp Vault dev server, PostgreSQL in Docker
+  goals:
+    - Explain why secrets sprawl happens and why it’s dangerous
+    - Store and version secrets in Vault’s KV engine
+    - Authenticate apps with AppRole and Kubernetes auth
+    - Issue dynamic, short-lived database credentials
+    - Write least-privilege Vault policies and audit access
+  why:
+    - Leaked secrets are everywhere | Millions of secrets are exposed in public code repositories every year.
+    - Static secrets never die | Old passwords keep working long after people and services leave.
+    - Dynamic secrets limit damage | A credential that expires in an hour is far less valuable to an attacker.
+  concepts:
+    - type: compare
+      eyebrow: Approaches
+      title: Static secrets versus dynamic secrets
+      labels: [Static secrets, Dynamic secrets]
+      left:
+        - Created once, shared widely
+        - Live in config files, env vars and chat messages
+        - Rotation is manual and often skipped
+        - One leak works until someone notices
+      right:
+        - Generated on request for each app or user
+        - Automatically expire with a lease
+        - Unique per consumer — easy to trace and revoke
+        - Vault database, AWS and PKI engines
+    - type: cards
+      eyebrow: Vault concepts
+      title: Vault building blocks
+      cards:
+        - Secrets engines | KV, database, PKI, transit, cloud credential engines.
+        - Auth methods | AppRole, Kubernetes, OIDC, AWS IAM, LDAP.
+        - Policies | HCL rules granting paths and capabilities.
+        - Leases | Every dynamic secret has a time-to-live.
+        - Seal and unseal | Data is encrypted until unsealed — auto-unseal with a cloud KMS.
+        - Audit devices | Log every request and response (with secrets hashed).
+    - type: points
+      eyebrow: Operating Vault
+      title: Running Vault safely in production
+      points:
+        - Run highly available with integrated Raft storage
+        - Auto-unseal with a cloud KMS or HSM
+        - Enable at least one audit device before going live
+        - Revoke the root token after setup — use break-glass procedures
+        - Back up with snapshots and test restores
+      key: Vault becomes your most sensitive system. Protect it like a domain controller — strong auth, tight policies, full audit logging and tested recovery.
+  labs:
+    - title: Start Vault and store a secret
+      goal: Dev mode is for learning only — in-memory and unsealed.
+      code: |
+        docker run -d --name vault -p 127.0.0.1:8200:8200 -e VAULT_DEV_ROOT_TOKEN_ID=root hashicorp/vault
+        export VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN=root
+        vault kv put secret/app/payments api_key=sk_live_example db_user=payments
+        vault kv get -field=api_key secret/app/payments
+        vault kv metadata get secret/app/payments
+    - title: Least-privilege policy and AppRole
+      goal: The payments app can read only its own secrets.
+      code: |
+        vault policy write payments - << 'EOF'
+        | path "secret/data/app/payments" { capabilities = ["read"] }
+        | EOF
+        vault auth enable approle
+        vault write auth/approle/role/payments token_policies=payments token_ttl=1h
+        ROLE_ID=$(vault read -field=role_id auth/approle/role/payments/role-id)
+        SECRET_ID=$(vault write -f -field=secret_id auth/approle/role/payments/secret-id)
+        vault write auth/approle/login role_id=$ROLE_ID secret_id=$SECRET_ID
+    - title: Dynamic PostgreSQL credentials
+      goal: Each request gets a brand-new database user that expires.
+      code: |
+        docker run -d --name pg -e POSTGRES_PASSWORD=rootpw -p 127.0.0.1:5432:5432 postgres:16
+        vault secrets enable database
+        vault write database/config/pg plugin_name=postgresql-database-plugin allowed_roles=readonly connection_url="postgresql://{{username}}:{{password}}@172.17.0.1:5432/postgres" username=postgres password=rootpw
+        vault write database/roles/readonly db_name=pg default_ttl=15m creation_statements="CREATE ROLE \"{{name}}\" WITH LOGIN PASSWORD '{{password}}' VALID UNTIL '{{expiration}}'; GRANT SELECT ON ALL TABLES IN SCHEMA public TO \"{{name}}\";"
+        vault read database/creds/readonly
+  do:
+    - Centralise secrets and remove them from code
+    - Prefer dynamic, short-lived credentials
+    - Scope policies to exact paths
+    - Enable audit logging from day one
+  avoid:
+    - Running dev mode in production
+    - Sharing the root token
+    - Long TTLs on dynamic secrets
+    - Copying secrets from Vault into config files
+  cheat:
+    - vault kv put / get PATH ~~ Write and read static secrets
+    - vault policy write NAME FILE ~~ Create a policy
+    - vault auth enable approle ~~ Machine authentication
+    - vault read database/creds/ROLE ~~ Get dynamic DB credentials
+    - vault lease revoke -prefix PATH ~~ Revoke issued secrets fast
+    - vault audit enable file file_path=/var/log/vault_audit.log ~~ Turn on audit logging
+  quiz:
+    - What is a dynamic secret? | A credential generated on request with a limited lifetime that Vault revokes automatically.
+    - Why revoke the root token after setup? | It has unlimited power; normal work should use scoped tokens and policies.
+    - What does a Vault lease do? | Tracks a secret’s time-to-live so it can be renewed or revoked.
+  challenge: Move one real app’s database password into Vault with dynamic credentials and AppRole auth, then prove a leaked credential expires.
+  deliver: Policy, config (no secrets) and lease-expiry evidence in days/day-085. Phase 7 complete!

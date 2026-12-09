@@ -1,0 +1,623 @@
+- day: 1
+  title: The 2027 Cybersecurity Roadmap and How This Challenge Works
+  hook: 100 days, one skill a day — from zero to job-ready in cybersecurity, with real commands, real labs and the skills 2027 employers want.
+  level: Beginner
+  time: 45–60 min
+  lab: Any computer
+  goals:
+    - Explain what cybersecurity professionals actually do day to day
+    - Name the main career paths — SOC, pentest, cloud security, AppSec, DFIR and GRC
+    - Walk through all nine phases of this 100-day roadmap
+    - Set up a learning journal on GitHub to track all 100 days
+    - Commit to a daily routine you can actually sustain
+  why:
+    - Demand keeps climbing | Security roles keep growing faster than most IT jobs, and senior postings are growing even faster. Teams need people who can do the work.
+    - AI changed the job, not the need | Job ads asking for AI skills doubled in a year. Attackers use AI too, so people who understand both security and AI stand out.
+    - Skills beat certificates | Employers report skills gaps more than headcount gaps. Labs, write-ups and a public portfolio are what get you hired.
+  concepts:
+    - type: cards
+      eyebrow: Career paths
+      title: What cybersecurity people actually do
+      cards:
+        - SOC analyst | Watches alerts in a SIEM, triages incidents and escalates real threats. The most common entry role.
+        - Penetration tester | Legally attacks systems, apps and networks to find weaknesses before criminals do.
+        - Cloud security engineer | Secures AWS, Azure and GCP — identity, logging, guardrails and misconfigurations.
+        - Application security | Works with developers on code review, threat modeling and SAST/DAST in CI/CD.
+        - DFIR | Digital forensics and incident response — investigates breaches and rebuilds the timeline.
+        - GRC | Governance, risk and compliance — policies, audits, ISO 27001, NIST and privacy laws.
+    - type: table
+      eyebrow: The roadmap
+      title: Nine phases, 100 days
+      head: [Days, Phase, You will learn]
+      widths: [1.5, 3.1, 7.53]
+      rows:
+        - 1–15 | Foundations | Hardware, Linux, Windows, macOS, virtualization
+        - 16–27 | Networking | TCP/IP, DNS, HTTP/TLS, Nmap, Wireshark, Wi-Fi, VPNs
+        - 28–40 | Security core | CIA, identity, crypto, post-quantum, Zero Trust, frameworks, ATT&CK
+        - 41–50 | Attacks and web | Malware, network attacks, OWASP Top 10, API security
+        - 51–59 | Offensive security | Recon, scanning, exploitation, privilege escalation, AD attacks, reporting
+        - 60–74 | Blue team | SOC, SIEM, detection engineering, EDR, incident response, forensics
+        - 75–85 | Cloud and DevSecOps | AWS, Azure, GCP, containers, Kubernetes, IaC, supply chain, Vault
+        - 86–96 | Code, AI and specialist | Python, AI security, MCP, IoT/OT, mobile, reverse engineering
+        - 97–100 | Career and capstone | CTFs, certifications, portfolio, interviews and a final lab
+    - type: points
+      eyebrow: What’s new for 2027
+      title: What changed since older roadmaps
+      points:
+        - AI is everywhere — attackers use it for phishing and recon, defenders use it to triage alerts. You will learn both sides (Days 88–90)
+        - Identity is the new perimeter — stolen credentials and session tokens beat firewalls, so we go deep on MFA, passkeys and Entra ID
+        - Post-quantum cryptography moved from theory to migration plans (Day 34)
+        - Cloud and Kubernetes are the default infrastructure, not a niche
+        - Software supply-chain attacks made SBOMs and signed builds mainstream
+      key: The fundamentals have not changed — networking, Linux, Windows and logs. Every 2027 skill is built on top of them.
+    - type: steps
+      eyebrow: Daily routine
+      title: How each day works
+      steps:
+        - Learn | 10–15 minutes of concepts from the slides and video
+        - Lab | 30–45 minutes of hands-on commands in your own lab
+        - Check | Answer the quiz without scrolling back
+        - Challenge | Do the daily challenge and save the output
+        - "Share | Push notes to GitHub and post with #100DaysOfCyber2027"
+    - type: compare
+      eyebrow: Ground rules
+      title: Rules of the road
+      labels: [Legal and ethical, Sustainable]
+      left:
+        - Only test systems you own or have written permission to test
+        - Use deliberately vulnerable labs — TryHackMe, Hack The Box, DVWA, Metasploitable
+        - Unauthorized access is a crime almost everywhere, including under India’s IT Act
+        - Never put real company data in your home lab
+      right:
+        - One hour a day beats a ten-hour weekend binge
+        - Missed a day? Continue tomorrow — don’t restart
+        - Write notes in your own words; teaching is learning
+        - Join a community — Discord servers, OWASP chapters, null meetups
+  labs:
+    - title: Create your 100-days learning journal
+      goal: Git is the tool every engineer uses. Your journal becomes your public portfolio.
+      code: |
+        # Install git (Linux shown — on Windows use: winget install Git.Git)
+        sudo apt update && sudo apt install -y git
+        git config --global user.name "Your Name"
+        git config --global user.email "you@example.com"
+        # Create the journal repository
+        mkdir 100-days-of-cyber && cd 100-days-of-cyber
+        git init
+        echo "# 100 Days of Cybersecurity 2027" > README.md
+        mkdir -p days/day-001
+        git add . && git commit -m "Day 1: start the challenge"
+    - title: Write Day 1 notes and push to GitHub
+      goal: Create the repo on github.com first (empty, no README), then connect it.
+      code: |
+        # A notes template you will reuse every day
+        cat > days/day-001/notes.md << 'EOF'
+        | ## Day 1 — Roadmap
+        | - What I learned:
+        | - Commands I ran:
+        | - Questions I still have:
+        | EOF
+        git add . && git commit -m "Day 1 notes"
+        git remote add origin https://github.com/<you>/100-days-of-cyber.git
+        git branch -M main
+        git push -u origin main
+    - title: Check your computer is lab-ready
+      goal: Tomorrow you build a virtual lab. Check virtualization, RAM and disk now.
+      code: |
+        # Linux — CPU virtualization support (a number above 0 means yes)
+        grep -Ec '(vmx|svm)' /proc/cpuinfo
+        > 8
+        # Memory and free disk — aim for 16 GB RAM and 100 GB free
+        free -h
+        df -h ~
+        # Windows users, run in PowerShell instead:
+        # Get-ComputerInfo -Property "HyperV*"
+  do:
+    - Block the same 60–90 minutes every day
+    - Save every command you run in your notes
+    - Answer the quiz before checking answers
+    - Build in public — push notes daily
+  avoid:
+    - Jumping to hacking tools before the fundamentals
+    - Collecting courses instead of finishing labs
+    - Testing anything you don’t have permission for
+    - Comparing your Day 5 with someone else’s Day 500
+  cheat:
+    - git init ~~ Start a new repository in the current folder
+    - git add . && git commit -m "msg" ~~ Save a snapshot of your notes
+    - git push ~~ Upload your commits to GitHub
+    - grep -Ec '(vmx|svm)' /proc/cpuinfo ~~ Check CPU virtualization support (Linux)
+    - free -h ~~ Show memory in human-readable units
+    - df -h ~~ Show free disk space
+  quiz:
+    - Which entry-level role spends most of its day triaging alerts in a SIEM? | The SOC analyst (Security Operations Center).
+    - Why do we cover Linux, Windows and networking before attacks? | Every attack and defense depends on them — you can’t detect or exploit what you don’t understand.
+    - Is it legal to scan your college or company network just to practise? | No. Only test systems you own or have explicit written permission to test.
+  challenge: Create your public 100-days journal on GitHub and write your goal — which career path from today interests you most, and why?
+  deliver: "A GitHub repo with README.md and days/day-001/notes.md. Share the link with #100DaysOfCyber2027."
+
+- day: 2
+  title: Build Your Home Lab
+  hook: Every skill in this series is practised hands-on. Today you build a safe, isolated lab you will use for all 100 days.
+  level: Beginner
+  time: 90–120 min
+  lab: VirtualBox or Proxmox
+  goals:
+    - Choose a hypervisor — VirtualBox, VMware Workstation Pro or Proxmox VE
+    - Install Kali Linux and Ubuntu Server as virtual machines
+    - Build an isolated lab network for attack practice
+    - Use snapshots so you can break things and roll back
+    - Add deliberately vulnerable targets such as Metasploitable 2 and DVWA safely
+  why:
+    - Practise safely | A lab lets you attack, break and rebuild systems without touching anything you don’t own.
+    - Learn like the job | SOC and pentest work happens in VMs, containers and cloud. Your lab mirrors real environments.
+    - Portfolio material | Documented lab builds and write-ups are exactly what interviewers ask about.
+  concepts:
+    - type: cards
+      eyebrow: Lab components
+      title: What goes in a 2027 home lab
+      cards:
+        - Hypervisor | VirtualBox (free, any OS), VMware Workstation Pro (free for personal use) or Proxmox VE on spare hardware.
+        - Attacker box | Kali Linux or Parrot OS with hundreds of security tools preinstalled.
+        - Linux server | Ubuntu Server 24.04 LTS — target, log source and later your SIEM host.
+        - Windows targets | Free evaluation ISOs of Windows 11 and Windows Server for the Active Directory labs.
+        - Vulnerable apps | Metasploitable 2, DVWA and OWASP Juice Shop — built to be hacked.
+        - Low-spec option | TryHackMe and Hack The Box browser labs if your PC has under 8 GB RAM.
+    - type: table
+      eyebrow: Sizing
+      title: Hardware you need
+      head: [Resource, Minimum, Comfortable]
+      widths: [2.4, 4.6, 5.13]
+      rows:
+        - RAM | 8 GB (one or two VMs at a time) | 16–32 GB (an AD lab with 3–4 VMs)
+        - CPU | 4 cores with VT-x or AMD-V | 8 cores or more
+        - Disk | 100 GB free on an SSD | 250–500 GB SSD
+        - Network | Your normal connection | A second NIC or lab switch for Proxmox
+    - type: compare
+      eyebrow: Networking your VMs
+      title: Choosing the right VM network mode
+      labels: [Isolated — for attack labs, Connected — for updates]
+      left:
+        - Host-only — VMs talk to each other and the host, no internet
+        - Internal network — VMs talk only to each other
+        - Best for vulnerable targets like Metasploitable
+        - Malware samples must only ever run here
+      right:
+        - NAT — the VM reaches the internet through your host, hidden from your LAN
+        - NAT Network — several VMs share one NAT subnet and see each other
+        - Bridged — the VM joins your real LAN (never for targets)
+        - Switch targets back to isolated after updating
+    - type: steps
+      eyebrow: Snapshots
+      title: The snapshot workflow
+      steps:
+        - Install | Build the VM and apply all updates
+        - Snapshot | Take a clean baseline snapshot
+        - Experiment | Attack, misconfigure and install tools freely
+        - Revert | Roll back to the clean snapshot in seconds
+        - Repeat | Take a new snapshot before every big change
+  labs:
+    - title: Create isolated lab networks in VirtualBox
+      goal: VBoxManage is VirtualBox’s command line. Everything you click in the GUI can be scripted.
+      code: |
+        # A NAT Network shared by all lab VMs (10.10.10.0/24)
+        VBoxManage natnetwork add --netname LabNet --network "10.10.10.0/24" --enable --dhcp on
+        VBoxManage natnetwork list
+        # A host-only network for fully isolated targets
+        VBoxManage hostonlyif create
+        VBoxManage list hostonlyifs
+    - title: Register Kali and attach it to the lab
+      goal: Download the official Kali VirtualBox image from kali.org/get-kali and extract it.
+      code: |
+        # Register the extracted VM, then check its exact name
+        VBoxManage registervm ~/VMs/kali/kali.vbox
+        VBoxManage list vms
+        # Give it 4 GB RAM, 2 CPUs and put it on LabNet
+        VBoxManage modifyvm kali --memory 4096 --cpus 2
+        VBoxManage modifyvm kali --nic1 natnetwork --nat-network1 LabNet
+        VBoxManage startvm kali --type gui
+    - title: Snapshots and first-login checks
+      goal: Default Kali login is kali / kali — change it immediately with passwd.
+      code: |
+        # Inside Kali — update and confirm your lab IP
+        passwd
+        sudo apt update && sudo apt full-upgrade -y
+        ip -br addr
+        > eth0   UP   10.10.10.4/24
+        # On the host — snapshot the clean, updated VM
+        VBoxManage snapshot kali take clean-base --description "Fresh, updated"
+        VBoxManage snapshot kali list
+        # Roll back any time (power the VM off first)
+        VBoxManage snapshot kali restore clean-base
+  do:
+    - Keep vulnerable VMs on host-only or internal networks
+    - Snapshot before every lab
+    - Name VMs and networks clearly
+    - Write every VM’s IP address in your notes
+  avoid:
+    - Bridging Metasploitable onto your home Wi-Fi
+    - Running malware on your host OS
+    - Downloading cracked or modified VM images
+    - Giving every VM all of your RAM
+  cheat:
+    - VBoxManage list vms ~~ List all virtual machines
+    - VBoxManage startvm NAME --type headless ~~ Start a VM without a window
+    - VBoxManage natnetwork add ... ~~ Create a shared NAT network
+    - VBoxManage snapshot NAME take TAG ~~ Take a snapshot
+    - VBoxManage snapshot NAME restore TAG ~~ Roll back (VM powered off)
+    - ip -br addr ~~ Show IP addresses briefly (Linux)
+    - sudo apt full-upgrade -y ~~ Fully update Debian, Kali or Ubuntu
+  quiz:
+    - Which network mode should a deliberately vulnerable VM use? | Host-only or an internal network, so it is never reachable from your LAN or the internet.
+    - Why take a snapshot before a lab? | So you can return to a clean, known-good state in seconds after breaking something.
+    - What CPU feature must be enabled in BIOS/UEFI to run 64-bit VMs? | Hardware virtualization — Intel VT-x or AMD-V (SVM).
+  challenge: Build your lab — Kali plus Ubuntu Server on one isolated network — and prove they can ping each other.
+  deliver: A network diagram (draw.io or Excalidraw) plus a screenshot of the ping, pushed to days/day-002.
+
+- day: 3
+  title: Computer Hardware, Boot Process and Firmware Security
+  hook: Attacks don’t start at the login screen. Learn what happens from the power button to the desktop — and where attackers hide.
+  level: Beginner
+  time: 60 min
+  lab: Linux VM and your own PC
+  goals:
+    - Identify the core components — CPU, RAM, storage, motherboard, NIC and TPM
+    - Explain the boot chain from firmware to bootloader, kernel and init
+    - Compare legacy BIOS and MBR with UEFI and GPT
+    - Explain Secure Boot, TPM 2.0 and measured boot
+    - Inspect hardware and firmware state from the Linux command line
+  why:
+    - Bootkits are real | BlackLotus bypassed Secure Boot on fully patched Windows 11. Firmware-level malware survives OS reinstalls.
+    - Forensics depends on it | RAM is volatile evidence, and SSDs and encryption change what investigators can recover.
+    - Hardening starts here | Secure Boot, TPM-backed disk encryption and firmware passwords are baseline controls.
+  concepts:
+    - type: cards
+      eyebrow: Components
+      title: Hardware components and their security angle
+      cards:
+        - CPU | Executes instructions. Side-channel bugs like Spectre and Meltdown leaked memory across security boundaries.
+        - RAM | Fast, volatile memory. Holds keys and passwords in clear text while running — gold for memory forensics.
+        - Storage | HDD, SATA SSD or NVMe. Encrypt at rest with BitLocker, FileVault or LUKS.
+        - Firmware (UEFI) | Runs before the OS. A compromise here survives reinstalls and disk wipes.
+        - Network card | Has a MAC address. Server BMC ports (iLO, iDRAC) expose powerful remote management.
+        - TPM 2.0 | A secure chip that stores keys and measures boot integrity. Required by Windows 11.
+    - type: steps
+      eyebrow: Boot process
+      title: The boot chain, step by step
+      steps:
+        - Power-on | UEFI firmware runs POST and initializes hardware
+        - Secure Boot | UEFI checks the bootloader’s signature against trusted keys
+        - Bootloader | GRUB or Windows Boot Manager loads the kernel
+        - Kernel | Loads drivers and mounts the root filesystem
+        - Init | systemd or Windows services start, then the login screen
+    - type: compare
+      eyebrow: Firmware
+      title: Legacy BIOS versus UEFI
+      labels: [Legacy BIOS + MBR, UEFI + GPT]
+      left:
+        - 16-bit firmware design from the 1980s
+        - MBR partition table — 2 TB disk limit, 4 primary partitions
+        - No signature check on the bootloader
+        - Bootkits can simply overwrite the boot code
+      right:
+        - Modern firmware with drivers and a boot manager
+        - GPT — huge disks, 128 partitions, backup header
+        - Secure Boot verifies signed bootloaders
+        - Works with TPM measured boot and BitLocker
+    - type: points
+      eyebrow: Hardening
+      title: Firmware security in practice
+      points:
+        - Keep firmware updated — vendors patch UEFI bugs like LogoFAIL
+        - Enable Secure Boot and set a firmware (BIOS) admin password
+        - Use TPM-backed full-disk encryption on every laptop
+        - Disable boot-from-USB and unused ports on managed devices
+        - On servers, isolate BMC interfaces (iDRAC, iLO, IPMI) on a management network
+      key: If an attacker controls the firmware, they control everything above it. Trust flows upward from the boot chain.
+  labs:
+    - title: Inspect your hardware from Linux
+      goal: Run these in your Ubuntu or Kali VM — then on a physical Linux machine if you have one.
+      code: |
+        # CPU model, core count and virtualization flags
+        lscpu | grep -E 'Model name|^CPU\(s\)|Virtualization'
+        # Memory and storage devices
+        free -h
+        lsblk -o NAME,SIZE,TYPE,MOUNTPOINT
+        # PCI devices — network cards, GPU, storage controllers
+        lspci | head -20
+        # Vendor, model and serial number from firmware
+        sudo dmidecode -t system | head -15
+    - title: Check boot mode, Secure Boot and TPM
+      goal: Three questions every hardening checklist asks.
+      code: |
+        # UEFI or legacy BIOS?
+        [ -d /sys/firmware/efi ] && echo "UEFI" || echo "Legacy BIOS"
+        # Secure Boot state (sudo apt install mokutil if missing)
+        mokutil --sb-state
+        > SecureBoot enabled
+        # Is a TPM present?
+        ls /dev/tpm*
+        # Partition table type of the first disk
+        sudo fdisk -l /dev/sda | grep 'Disklabel type'
+        > Disklabel type: gpt
+    - title: Read the boot log
+      goal: Boot messages reveal firmware, driver and TPM problems — and sometimes tampering.
+      code: |
+        # Warnings and errors from the current boot
+        journalctl -b -p warning --no-pager | head -20
+        # Kernel messages about EFI, TPM and Secure Boot
+        sudo dmesg | grep -iE 'efi|tpm|secure' | head
+        # Windows equivalents, in an admin PowerShell:
+        # Confirm-SecureBootUEFI
+        # Get-Tpm
+  do:
+    - Enable Secure Boot and a firmware password
+    - Update BIOS/UEFI only from the vendor’s site
+    - Use full-disk encryption backed by the TPM
+    - Record hardware details in your asset notes
+  avoid:
+    - Disabling Secure Boot to make something work, then forgetting
+    - Leaving BMC/iLO ports on the office network
+    - Flashing firmware from unofficial sources
+    - Assuming a reinstall removes every infection
+  cheat:
+    - lscpu ~~ CPU details and virtualization flags
+    - lsblk ~~ Disks and partitions as a tree
+    - lspci / lsusb ~~ List PCI and USB devices
+    - sudo dmidecode -t system ~~ Vendor, model and serial from firmware
+    - mokutil --sb-state ~~ Is Secure Boot on?
+    - ls /sys/firmware/efi ~~ Exists only on UEFI boots
+    - Confirm-SecureBootUEFI ~~ Secure Boot check on Windows
+    - Get-Tpm ~~ TPM status on Windows
+  quiz:
+    - Why is RAM valuable to forensic investigators? | It holds running processes, network connections and decrypted keys that vanish at power-off.
+    - What does Secure Boot verify? | That each boot component, like the bootloader and kernel, is signed by a trusted key before it runs.
+    - Why are firmware implants so dangerous? | They run before the OS and survive disk wipes and reinstalls.
+  challenge: Document your own machine — boot mode, Secure Boot state, TPM presence, disk encryption status and firmware version.
+  deliver: A hardware-security.md table in days/day-003 with one improvement you can apply today.
+
+- day: 4
+  title: Operating System Fundamentals
+  hook: Every exploit, every log and every detection lives in the operating system. Learn how it really works under the hood.
+  level: Beginner
+  time: 60–75 min
+  lab: Linux VM
+  goals:
+    - Explain kernel space versus user space and why privilege rings matter
+    - Describe processes, threads and how memory is isolated
+    - Understand system calls as the doorway into the kernel
+    - Name the memory protections attackers must bypass
+    - Compare how Linux, Windows and macOS implement the same ideas
+  why:
+    - Every attack targets the OS | Privilege escalation, persistence and credential theft all abuse operating system features.
+    - Detection reads OS events | EDR watches process creation, file writes and system calls. You need to know what normal looks like.
+    - It never goes out of date | Tools change every year. Kernels, processes and permissions don’t.
+  concepts:
+    - type: compare
+      eyebrow: Architecture
+      title: Kernel space versus user space
+      labels: [Kernel space (ring 0), User space (ring 3)]
+      left:
+        - Full access to hardware and all memory
+        - Drivers, scheduler, memory manager, network stack
+        - One bug here can crash or own the whole system
+        - Rootkits aim to run here
+      right:
+        - Applications — browsers, shells, office apps
+        - Each process has its own private memory
+        - Must ask the kernel for privileged work via system calls
+        - A crash usually kills only that one process
+    - type: cards
+      eyebrow: Building blocks
+      title: Core operating system concepts
+      cards:
+        - Process | A running program with its own memory, PID, owner and parent process.
+        - Thread | A unit of execution inside a process. Threads share their process’s memory.
+        - Virtual memory | Each process sees private addresses that the kernel maps to RAM or swap.
+        - System call | The API into the kernel — open, read, execve, connect.
+        - File system | Organizes data on disk — ext4, NTFS, APFS — with permissions and metadata.
+        - Users and privileges | Every process runs as a user. root and SYSTEM can do almost anything.
+    - type: points
+      eyebrow: Exploit mitigations
+      title: Memory protections attackers must beat
+      points:
+        - ASLR randomizes where code and libraries load, so exploits can’t hard-code addresses
+        - DEP / NX marks data memory as non-executable, blocking simple shellcode
+        - Stack canaries detect buffer overflows before a function returns
+        - Control-flow integrity (Intel CET, Windows CFG) blocks jumps to unexpected code
+        - Sandboxes and integrity levels limit what a compromised app can reach
+      key: Modern exploits chain several bugs precisely because these protections exist. Turning them off makes systems far easier to own.
+    - type: table
+      eyebrow: Cross-platform
+      title: Same ideas, three operating systems
+      head: [Concept, Linux, Windows, macOS]
+      widths: [2.6, 3.2, 3.33, 3.0]
+      rows:
+        - Superuser | root | SYSTEM / Administrator | root
+        - Init and services | systemd | Service Control Manager | launchd
+        - File system | ext4, XFS, Btrfs | NTFS, ReFS | APFS
+        - Executable format | ELF | PE (.exe, .dll) | Mach-O
+        - Logs | journald, /var/log | Event Viewer (EVTX) | Unified Logging
+        - Access control | DAC + SELinux/AppArmor | ACLs + UAC | POSIX + SIP + TCC
+  labs:
+    - title: Explore processes
+      goal: Learn what a healthy process tree looks like, so the strange ones jump out later.
+      code: |
+        # Every process with PID, parent PID, owner and command
+        ps -eo pid,ppid,user,cmd --forest | head -25
+        # Live view sorted by CPU (press q to quit)
+        top -o %CPU
+        # What is PID 1 on this system?
+        ps -p 1 -o comm=
+        > systemd
+    - title: Watch system calls in action
+      goal: strace shows every request a program makes to the kernel.
+      code: |
+        sudo apt install -y strace
+        # Count the system calls that ls makes
+        strace -c ls /etc > /dev/null
+        # See every file a command opens
+        strace -e trace=openat cat /etc/hostname
+        > openat(AT_FDCWD, "/etc/hostname", O_RDONLY) = 3
+    - title: Check memory protections
+      goal: Prove ASLR is working — the same library loads at a different address each time.
+      code: |
+        # ASLR level — 2 means full randomization
+        cat /proc/sys/kernel/randomize_va_space
+        > 2
+        # libc lands at a new address every run
+        for i in 1 2 3; do grep -m1 libc /proc/self/maps; done
+        # Memory map of your current shell
+        head /proc/$$/maps
+  do:
+    - Learn what normal process trees look like
+    - Keep ASLR, DEP and Secure Boot enabled
+    - Do daily work as a standard user
+    - Use strace or Process Monitor to learn how programs behave
+  avoid:
+    - Running everything as root or Administrator
+    - Disabling SELinux or AppArmor to fix errors
+    - Ignoring odd parent–child pairs like Word spawning PowerShell
+    - Memorizing commands without understanding what they do
+  cheat:
+    - ps -eo pid,ppid,user,cmd --forest ~~ Process tree with owners
+    - top / htop ~~ Live process monitor
+    - strace -c CMD ~~ Summarize a program’s system calls
+    - strace -e trace=openat CMD ~~ Show files a program opens
+    - cat /proc/PID/maps ~~ Memory map of a process
+    - cat /proc/sys/kernel/randomize_va_space ~~ ASLR level (2 = full)
+    - Get-Process / tasklist ~~ Process list on Windows
+  quiz:
+    - What is a system call? | The interface a user-space program uses to ask the kernel for privileged work, like opening a file.
+    - What does ASLR protect against? | Exploits that rely on code or data sitting at a predictable memory address.
+    - Why is Word spawning PowerShell suspicious? | Office apps rarely start shells — it often signals a malicious macro or exploit.
+  challenge: Map the process tree of your Linux VM and explain the job of five processes you didn’t recognise.
+  deliver: process-tree.md with the ps output and a one-line explanation for each process.
+
+- day: 5
+  title: Linux Basics — Filesystem and Navigation
+  hook: Most servers, cloud workloads and security tools run on Linux. Today you get fast and comfortable in the terminal.
+  level: Beginner
+  time: 60–90 min
+  lab: Ubuntu or Kali VM
+  goals:
+    - Navigate the filesystem with pwd, ls, cd and Tab completion
+    - Explain the Linux directory layout — /etc, /var, /home, /tmp and more
+    - Create, copy, move and delete files and folders safely
+    - Find files with find and locate, and read them with less, head and tail
+    - Use man pages and --help to learn any command on your own
+  why:
+    - Linux runs the world | Cloud servers, containers, routers and most security tools run on Linux.
+    - Attackers use it too | Kali, C2 servers and many exploits target Linux. You must read and move around fast.
+    - Daily SOC work | Investigating logs, configs and suspicious files always starts with navigation.
+  concepts:
+    - type: table
+      eyebrow: Directory map
+      title: Where things live on Linux
+      head: [Path, What lives there, Security interest]
+      widths: [2.0, 4.3, 5.83]
+      monoFirst: true
+      rows:
+        - / | The root of everything | Start of every absolute path
+        - /etc | System configuration | passwd, shadow, sudoers, SSH config
+        - /home | User home directories | .bash_history, SSH keys, browser data
+        - /root | The root user’s home | High-value target after privilege escalation
+        - /var/log | Log files | Evidence for investigations
+        - /tmp, /dev/shm | Temporary, world-writable | Classic malware drop zones
+        - /usr/bin | Installed programs | Trojanized binaries and persistence
+        - /proc | Live kernel and process info | Process command lines and memory maps
+    - type: cards
+      eyebrow: Paths
+      title: Paths and shortcuts you’ll use constantly
+      cards:
+        - Absolute path | Starts at / and works from anywhere — /var/log/auth.log
+        - Relative path | Starts from where you are — logs/app.log
+        - . and .. | The current directory and its parent.
+        - Tilde (~) | Your home directory, for example /home/analyst.
+        - Tab completion | Press Tab to finish names; press it twice to list options.
+        - Hidden files | Names starting with a dot, like .bashrc and .ssh — shown with ls -a.
+    - type: points
+      eyebrow: Reading files
+      title: Reading files the safe way
+      points:
+        - cat dumps a whole file — fine for short files only
+        - less pages through big files; type / to search and q to quit
+        - head -n 20 and tail -n 20 show the start or the end
+        - tail -f follows a log live as new lines arrive — essential during incidents
+        - file tells you what a file really is, whatever its extension says
+        - Never run an unknown script — read it first
+      key: Extensions lie. On Linux a file called invoice.pdf can be an executable. Always check with file.
+    - type: compare
+      eyebrow: Searching
+      title: Finding things fast
+      labels: [find — live search, locate and which]
+      left:
+        - find / -name "*.conf" 2>/dev/null
+        - find /tmp -type f -mmin -60 — changed in the last hour
+        - find / -perm -4000 — SUID files (more on Day 55)
+        - find /home -name "id_rsa*" — exposed SSH keys
+      right:
+        - locate searches a prebuilt database — very fast
+        - sudo updatedb refreshes that database
+        - which nmap shows which binary will run
+        - type ll tells you if it’s an alias, builtin or file
+  labs:
+    - title: Move around the filesystem
+      goal: Practise until moving between directories feels automatic.
+      code: |
+        pwd
+        > /home/analyst
+        ls -la
+        cd /var/log && ls -lh | head
+        # Jump back to the previous directory, then go home
+        cd -
+        cd ~
+        ls /
+    - title: Create, copy, move and delete
+      goal: rm has no undo and no recycle bin. Build the habit of checking paths first.
+      code: |
+        mkdir -p ~/lab/day05/{notes,evidence}
+        touch ~/lab/day05/notes/todo.txt
+        cp /etc/hostname ~/lab/day05/evidence/
+        mv ~/lab/day05/notes/todo.txt ~/lab/day05/notes/done.txt
+        ls -R ~/lab/day05
+        # -i asks before deleting each file
+        rm -i ~/lab/day05/notes/done.txt
+        rm -r ~/lab/day05/notes
+    - title: Find and read like an analyst
+      goal: On Kali, auth events live in the journal — use journalctl -f instead of tail -f.
+      code: |
+        # What type of file is this really?
+        file /bin/ls /etc/passwd
+        # Files modified in the last 60 minutes under /tmp
+        find /tmp -type f -mmin -60 2>/dev/null
+        # Last 20 lines of the auth log, then follow it live
+        sudo tail -n 20 /var/log/auth.log
+        sudo tail -f /var/log/auth.log
+        # Learn any command
+        man find
+  do:
+    - Use Tab completion for everything
+    - Read the man page before searching online
+    - Use rm -i until you are confident
+    - Check real file types with file
+  avoid:
+    - rm -rf with variables or wildcards you haven’t checked
+    - Running commands copied from the internet blindly
+    - Editing files in /etc without a backup
+    - Storing secrets in /tmp
+  cheat:
+    - pwd / ls -la / cd - ~~ Where am I, list everything, jump back
+    - mkdir -p a/b/c ~~ Create nested folders in one go
+    - cp -r SRC DST / mv SRC DST ~~ Copy, or move and rename
+    - rm -i FILE ~~ Delete with confirmation
+    - find / -name NAME 2>/dev/null ~~ Search and hide permission errors
+    - less FILE / tail -f FILE ~~ Page through or follow a file
+    - file FILE ~~ Identify the real file type
+    - man CMD / CMD --help ~~ Built-in documentation
+  quiz:
+    - Which directory holds system-wide configuration files? | /etc — for example /etc/passwd, /etc/ssh/sshd_config and /etc/sudoers.
+    - Why do attackers like /tmp and /dev/shm? | They are world-writable, so any user can drop and run files there.
+    - How do you watch new lines arriving in a log file? | tail -f on the file, or journalctl -f for the systemd journal.
+  challenge: Hunt your VM — find every world-writable directory, every .conf file in /etc changed in the last 7 days, and any SSH private keys.
+  deliver: The three find commands and their output in days/day-005/hunt.md.

@@ -1,0 +1,508 @@
+- day: 61
+  title: Logging and Log Sources
+  hook: You can only detect what you log. Learn which log sources matter most, how to ship them centrally and how to keep them trustworthy.
+  level: Intermediate
+  time: 90 min
+  lab: Linux VMs with rsyslog and auditd
+  goals:
+    - Prioritise log sources by detection value
+    - Understand log formats — syslog, JSON, CEF, EVTX
+    - Centralise logs with rsyslog over TLS
+    - Configure auditd rules for security events
+    - Plan retention, time sync and integrity
+  why:
+    - No logs, no investigation | Many incident reports note that key logs were missing or too short.
+    - Regulations require it | CERT-In requires 180 days of log retention; PCI DSS requires a year.
+    - Cost control | SIEM pricing is per gigabyte — choosing the right logs matters.
+  concepts:
+    - type: table
+      eyebrow: Priorities
+      title: Log sources by detection value
+      head: [Source, Why it matters]
+      widths: [3.6, 8.53]
+      rows:
+        - Identity provider and AD | Logins, MFA, privilege changes — most attacks touch identity
+        - EDR and Sysmon | Process, file, registry and network activity on endpoints
+        - Firewall and VPN | Who connected from where
+        - DNS and proxy | Which hosts talked to which domains
+        - Cloud audit logs | CloudTrail, Azure Activity, GCP Audit — every API call
+        - Web and app servers | Attacks against exposed applications
+        - Email security | Phishing delivery and clicks
+    - type: cards
+      eyebrow: Quality
+      title: What makes logs trustworthy
+      cards:
+        - Time sync | NTP everywhere and UTC in the SIEM — timelines depend on it.
+        - Central copy | Ship logs off the host before attackers can delete them.
+        - Integrity | Append-only or WORM storage, hashing and access control.
+        - Retention | Hot for searching, cold for compliance.
+        - Parsing | Normalised fields — user, src_ip, host — make searching possible.
+        - Coverage map | Know which assets are not sending logs.
+    - type: compare
+      eyebrow: Formats
+      title: Common log formats
+      labels: [Text formats, Structured formats]
+      left:
+        - Syslog (RFC 5424) — the Linux and network-device standard
+        - Apache and Nginx combined log format
+        - Free-text application logs
+        - Need parsing with regex or grok
+      right:
+        - JSON — easiest to search and parse
+        - Windows EVTX — structured XML events
+        - CEF and LEEF — security appliance formats
+        - OCSF — open schema for security data
+  labs:
+    - title: Centralise Linux logs with rsyslog
+      goal: Ubuntu A sends to log server B on TCP 514 (add TLS for production).
+      code: |
+        # On the log server (B)
+        echo -e 'module(load="imtcp")\ninput(type="imtcp" port="514")\n$template Remote,"/var/log/remote/%HOSTNAME%.log"\n*.* ?Remote' | sudo tee /etc/rsyslog.d/10-server.conf
+        sudo systemctl restart rsyslog
+        # On the client (A)
+        echo '*.* @@10.10.10.30:514' | sudo tee /etc/rsyslog.d/90-forward.conf && sudo systemctl restart rsyslog
+        logger "test from client A" && ssh logserver "tail -2 /var/log/remote/*.log"
+    - title: Audit security events with auditd
+      goal: Watch sensitive files and command execution.
+      code: |
+        sudo auditctl -w /etc/shadow -p wa -k shadow_change
+        sudo auditctl -w /etc/sudoers -p wa -k sudoers_change
+        sudo auditctl -a always,exit -F arch=b64 -S execve -F euid=0 -k root_exec
+        sudo auditctl -l
+        sudo ausearch -k root_exec -i | tail -5
+        # Persist rules in /etc/audit/rules.d/security.rules
+    - title: Check time sync and log coverage
+      goal: Bad timestamps ruin investigations.
+      code: |
+        timedatectl status | grep -E "synchronized|Time zone"
+        chronyc tracking | head -3
+        # Which hosts sent logs in the last hour?
+        find /var/log/remote -name "*.log" -mmin -60 -printf "%f\n"
+  do:
+    - Prioritise identity, endpoint and cloud audit logs
+    - Ship logs off the host in near real time
+    - Sync all clocks with NTP
+    - Document retention per log source
+  avoid:
+    - Logging everything with no plan
+    - Keeping logs only on the systems that produced them
+    - Logging passwords, tokens or full card numbers
+    - Mixing time zones across sources
+  cheat:
+    - logger "msg" ~~ Write a test syslog message
+    - journalctl -o json ~~ Journal entries as JSON
+    - auditctl -w PATH -p wa -k KEY ~~ Watch a file for writes
+    - ausearch -k KEY -i ~~ Search audit events, human-readable
+    - timedatectl / chronyc tracking ~~ Check time synchronisation
+  quiz:
+    - Why ship logs off the host quickly? | Attackers with admin rights can delete or alter local logs.
+    - Why is time synchronisation critical? | Investigations rely on accurate ordering of events across systems.
+    - Which log source would show an attacker’s API calls in AWS? | AWS CloudTrail.
+  challenge: Design a logging plan for a 100-person company — sources, priorities, retention, volume estimate and where each goes.
+  deliver: A logging-plan table in days/day-061.
+
+- day: 62
+  title: SIEM Hands-On with Wazuh and Elastic
+  hook: A SIEM turns millions of log lines into alerts and answers. Today you deploy Wazuh, connect agents and run real investigations with queries.
+  level: Intermediate
+  time: 150 min
+  lab: Wazuh single-node in Docker, Linux and Windows agents
+  goals:
+    - Explain SIEM functions — collection, parsing, correlation, alerting
+    - Deploy Wazuh and enrol Linux and Windows agents
+    - Search events with filters and queries
+    - Build a dashboard for authentication activity
+    - Understand SIEM query languages — SPL, KQL, ES|QL
+  why:
+    - The SOC’s main screen | Analysts spend most of their day inside the SIEM.
+    - Query skills are hired | Job ads ask for Splunk SPL, Microsoft KQL or Elastic queries by name.
+    - Free and real | Wazuh is free, open source and used in production by many organisations.
+  concepts:
+    - type: steps
+      eyebrow: Pipeline
+      title: How a SIEM processes data
+      steps:
+        - Collect | Agents, syslog, cloud APIs
+        - Parse | Decoders extract fields
+        - Enrich | GeoIP, asset data, threat intel
+        - Correlate | Rules match patterns across events
+        - Alert | Severity, context, notify the SOC
+    - type: table
+      eyebrow: Query languages
+      title: The same question in three SIEMs
+      head: [SIEM, Failed logins per source IP]
+      widths: [2.8, 9.33]
+      sep: " ;; "
+      monoCols: [1]
+      rows:
+        - Splunk SPL ;; index=linux "Failed password" | stats count by src_ip | sort -count
+        - Microsoft KQL ;; SigninLogs | where ResultType != 0 | summarize count() by IPAddress
+        - Elastic ES|QL ;; FROM logs-* | WHERE event.outcome == "failure" | STATS c = COUNT(*) BY source.ip
+        - Wazuh (DQL) ;; rule.groups:authentication_failed and data.srcip:*
+    - type: cards
+      eyebrow: Wazuh
+      title: What Wazuh gives you for free
+      cards:
+        - Log analysis | Hundreds of built-in decoders and rules.
+        - File integrity monitoring | Alerts when watched files change.
+        - Vulnerability detection | Matches installed packages against CVE feeds.
+        - Configuration assessment | CIS benchmark checks (Day 67).
+        - Active response | Block an IP or kill a process automatically.
+        - MITRE mapping | Alerts tagged with ATT&CK techniques.
+  labs:
+    - title: Deploy Wazuh single-node
+      goal: Needs about 8 GB RAM for the VM running it.
+      code: |
+        git clone https://github.com/wazuh/wazuh-docker.git -b v4.12.0 --depth 1
+        cd wazuh-docker/single-node
+        docker compose -f generate-indexer-certs.yml run --rm generator
+        docker compose up -d
+        # Dashboard at https://<host> — default admin / SecretPassword (change it)
+    - title: Enrol agents
+      goal: Install the agent on Ubuntu and point it at the manager.
+      code: |
+        curl -s https://packages.wazuh.com/key/GPG-KEY-WAZUH | sudo gpg --dearmor -o /usr/share/keyrings/wazuh.gpg
+        echo "deb [signed-by=/usr/share/keyrings/wazuh.gpg] https://packages.wazuh.com/4.x/apt/ stable main" | sudo tee /etc/apt/sources.list.d/wazuh.list
+        sudo apt update && sudo WAZUH_MANAGER="10.10.10.30" apt install -y wazuh-agent
+        sudo systemctl enable --now wazuh-agent
+        # Windows — run the MSI with WAZUH_MANAGER set, then Start-Service WazuhSvc
+    - title: Generate and investigate events
+      goal: Attack your own agent and find it in the dashboard.
+      code: |
+        # From Kali — failed SSH logins
+        hydra -l root -P /usr/share/wordlists/fasttrack.txt ssh://10.10.10.5 -t 2
+        # Trigger file integrity monitoring
+        ssh analyst@10.10.10.5 "sudo touch /etc/sudoers.d/test"
+        # In the dashboard search:
+        | rule.groups:authentication_failed and agent.name:ubuntu-lab
+        | rule.groups:syscheck and syscheck.path:/etc/sudoers.d*
+  do:
+    - Start with high-value sources before adding more
+    - Save useful searches as reusable queries
+    - Tag alerts with ATT&CK techniques
+    - Change default SIEM credentials immediately
+  avoid:
+    - Exposing the SIEM dashboard to the internet
+    - Ingesting everything and paying for noise
+    - Alerts with no runbook
+    - Treating the SIEM as a log archive only
+  cheat:
+    - "stats count by field ~~ SPL aggregation"
+    - "summarize count() by field ~~ KQL aggregation"
+    - rule.level >= 10 ~~ High-severity Wazuh alerts
+    - /var/ossec/logs/ossec.log ~~ Wazuh agent log
+    - /var/ossec/bin/agent_control -l ~~ List agents on the manager
+  quiz:
+    - What does correlation mean in a SIEM? | Matching related events across sources and time to detect a pattern, like failures followed by a success.
+    - Which query language does Microsoft Sentinel use? | KQL — Kusto Query Language.
+    - What is file integrity monitoring? | Alerting when important files are created, changed or deleted.
+  challenge: Build a Wazuh dashboard with failed logins, sudo use, FIM changes and top alerting rules for your lab.
+  deliver: Dashboard screenshot and the queries behind it in days/day-062.
+
+- day: 63
+  title: Detection Engineering with Sigma and YARA
+  hook: Good detections are written, tested and versioned like code. Learn to write Sigma rules for logs and YARA rules for files — the two open languages of detection.
+  level: Intermediate–Advanced
+  time: 120 min
+  lab: Linux VM with sigma-cli and yara
+  goals:
+    - Explain detection-as-code and the detection lifecycle
+    - Write Sigma rules and convert them to SIEM queries
+    - Write YARA rules to match malicious files
+    - Test detections against true and false positives
+    - Measure detection quality and coverage
+  why:
+    - A growing specialism | Detection engineer is one of the fastest-growing blue team roles.
+    - Portable rules | One Sigma rule converts to Splunk, Sentinel, Elastic and more.
+    - Community leverage | Thousands of open Sigma and YARA rules give you a head start.
+  concepts:
+    - type: steps
+      eyebrow: Lifecycle
+      title: The detection engineering lifecycle
+      steps:
+        - Hypothesis | What behaviour do we want to catch? Map it to ATT&CK
+        - Data | Do we have the right logs?
+        - Write | Rule logic in Sigma, KQL or SPL
+        - Test | Simulate the attack and benign activity
+        - Deploy and tune | Version control, review, monitor false positives
+    - type: compare
+      eyebrow: Two languages
+      title: Sigma versus YARA
+      labels: [Sigma — for logs, YARA — for files and memory]
+      left:
+        - YAML rules describing log events
+        - logsource plus detection selections and a condition
+        - Converted to SIEM queries with sigma-cli
+        - Example — encoded PowerShell launched by Office
+      right:
+        - Pattern rules with strings and conditions
+        - Match text, hex bytes and regex in files
+        - Used by scanners, EDR, sandboxes and VirusTotal
+        - Example — a family’s unique strings and PE traits
+    - type: cards
+      eyebrow: Quality
+      title: What makes a good detection
+      cards:
+        - Behaviour over IOCs | Detect techniques, not just one hash or IP that changes tomorrow.
+        - Low noise | Tuned so analysts trust it.
+        - Context | Rule explains why it matters and what to do next.
+        - Tested | An attack simulation proves it fires.
+        - Versioned | Stored in Git with reviews.
+        - Mapped | Tagged with ATT&CK technique IDs.
+  labs:
+    - title: Write and convert a Sigma rule
+      goal: Detect Office apps spawning PowerShell.
+      code: |
+        cat > office_powershell.yml << 'EOF'
+        | title: Office Application Spawning PowerShell
+        | status: experimental
+        | logsource: { product: windows, category: process_creation }
+        | detection:
+        |   selection:
+        |     ParentImage|endswith: ['\WINWORD.EXE', '\EXCEL.EXE', '\POWERPNT.EXE']
+        |     Image|endswith: '\powershell.exe'
+        |   condition: selection
+        | tags: [attack.execution, attack.t1059.001]
+        | level: high
+        | EOF
+        pip install sigma-cli --break-system-packages && sigma plugin install splunk
+        sigma convert -t splunk -p sysmon office_powershell.yml
+    - title: Write a YARA rule
+      goal: Match the lab web shell from Day 49.
+      code: |
+        cat > webshell.yar << 'EOF'
+        | rule PHP_Simple_Webshell {
+        |   meta: author = "Null Route" description = "system() on a GET parameter"
+        |   strings:
+        |     $a = "<?php" ascii
+        |     $b = /system\s*\(\s*\$_(GET|POST|REQUEST)\[/ ascii
+        |   condition: $a and $b and filesize < 5KB
+        | }
+        | EOF
+        sudo apt install -y yara && yara -r webshell.yar /var/www/
+    - title: Test with Atomic Red Team
+      goal: Simulate ATT&CK techniques to prove your rules fire.
+      shell: ps
+      code: |
+        IEX (IWR 'https://raw.githubusercontent.com/redcanaryco/invoke-atomicredteam/master/install-atomicredteam.ps1' -UseBasicParsing)
+        Install-AtomicRedTeam -getAtomics
+        Invoke-AtomicTest T1059.001 -ShowDetailsBrief
+        Invoke-AtomicTest T1059.001 -TestNumbers 1
+        # Now check your SIEM — did the rule fire?
+  do:
+    - Store rules in Git with peer review
+    - Test every rule with a simulation
+    - Prefer behaviour over static indicators
+    - Track false positives and tune
+  avoid:
+    - Deploying untested community rules blindly
+    - Rules with no response guidance
+    - Over-broad YARA strings that match everything
+    - Ignoring rule performance on big data sets
+  cheat:
+    - sigma convert -t splunk -p sysmon RULE ~~ Sigma to SPL
+    - sigma convert -t kusto RULE ~~ Sigma to KQL (plugin needed)
+    - yara -r RULE.yar PATH ~~ Scan files recursively
+    - yarac RULE.yar compiled ~~ Compile rules for speed
+    - Invoke-AtomicTest TXXXX ~~ Simulate an ATT&CK technique
+  quiz:
+    - Why prefer behaviour-based detections over IOCs? | Hashes and IPs change easily; techniques are much harder for attackers to change.
+    - What are the main parts of a Sigma rule? | Metadata, logsource, detection selections and a condition.
+    - What does a YARA condition do? | Defines which combination of strings and attributes must match for the rule to fire.
+  challenge: Write three Sigma rules for techniques you practised in Phase 5, test each with Atomic Red Team and convert them for your SIEM.
+  deliver: Rules, test evidence and converted queries in days/day-063.
+
+- day: 64
+  title: IDS and IPS with Suricata and Snort
+  hook: Network intrusion detection watches the wire for known attacks and odd behaviour. Deploy Suricata, write your own rules and catch your Kali attacks in real time.
+  level: Intermediate
+  time: 120 min
+  lab: Ubuntu sensor VM with Suricata
+  goals:
+    - Compare IDS and IPS, and signature versus anomaly detection
+    - Install Suricata and enable community rule sets
+    - Read Suricata EVE JSON alerts
+    - Write custom Suricata rules
+    - Understand what encrypted traffic hides from an IDS
+  why:
+    - Network visibility | NIDS sees devices that can’t run agents — IoT, OT and unmanaged hosts.
+    - Rich metadata | Suricata logs DNS, TLS, HTTP and flows even without alerts.
+    - Rule skills transfer | Snort and Suricata rule syntax is used across many security products.
+  concepts:
+    - type: compare
+      eyebrow: Modes
+      title: IDS versus IPS
+      labels: [IDS — detect, IPS — prevent]
+      left:
+        - Passive copy of traffic (SPAN or tap)
+        - Alerts only — no impact on traffic
+        - Safe to run aggressive rules
+        - Response is manual or automated elsewhere
+      right:
+        - Inline — traffic flows through it
+        - Drops malicious packets
+        - False positives block real users
+        - Needs careful tuning and fail-open planning
+    - type: table
+      eyebrow: Rule anatomy
+      title: Reading a Suricata rule
+      head: [Part, Example, Meaning]
+      widths: [2.2, 5.6, 4.33]
+      rows:
+        - Action | alert | alert, drop, reject or pass
+        - Header | tcp $EXTERNAL_NET any -> $HOME_NET 22 | Protocol, source, direction, destination
+        - msg | "SSH brute force" | Text shown in the alert
+        - Detection | flow:to_server; threshold:... | Conditions to match
+        - Content | content:"/etc/passwd"; nocase; | Bytes or strings in the payload
+        - Metadata | sid:1000001; rev:1; | Unique rule ID and version
+    - type: points
+      eyebrow: Limits
+      title: What NIDS can and can’t see
+      points:
+        - Encrypted traffic hides payloads — but TLS SNI, JA4 fingerprints and certificates remain visible
+        - East-west traffic needs internal sensors, not just the perimeter
+        - Signatures catch known attacks; anomaly and flow analysis catch the rest
+        - Zeek complements Suricata with rich protocol logs for hunting
+        - Tuning is continuous — disable noisy rules, threshold others
+      key: Treat Suricata as a sensor, not just an alarm. Its protocol logs (DNS, TLS, HTTP, flows) are often more valuable than its alerts.
+  labs:
+    - title: Install and run Suricata
+      goal: On the Ubuntu sensor, monitoring the lab interface.
+      code: |
+        sudo add-apt-repository -y ppa:oisf/suricata-stable && sudo apt install -y suricata jq
+        sudo suricata-update
+        sudo sed -i 's/interface: eth0/interface: ens33/' /etc/suricata/suricata.yaml
+        sudo systemctl restart suricata
+        sudo suricatasc -c uptime
+    - title: Trigger alerts from Kali
+      goal: Scan and attack the sensor’s network, then read EVE JSON.
+      code: |
+        # From Kali
+        sudo nmap -sS -A 10.10.10.5
+        curl -s "http://10.10.10.5/?file=../../../../etc/passwd" > /dev/null
+        # On the sensor
+        sudo tail -f /var/log/suricata/eve.json | jq -c 'select(.event_type=="alert") | {src_ip, dest_ip, sig: .alert.signature}'
+    - title: Write a custom rule
+      goal: Alert on path traversal and on an SSH brute force.
+      code: |
+        cat | sudo tee /var/lib/suricata/rules/local.rules << 'EOF'
+        | alert http any any -> $HOME_NET any (msg:"LOCAL Path traversal attempt"; http.uri; content:"../"; sid:1000001; rev:1;)
+        | alert tcp any any -> $HOME_NET 22 (msg:"LOCAL SSH brute force"; flow:to_server; flags:S; threshold:type both, track by_src, count 10, seconds 60; sid:1000002; rev:1;)
+        | EOF
+        # Add local.rules under rule-files in suricata.yaml, then test and reload
+        sudo suricata -T -c /etc/suricata/suricata.yaml && sudo systemctl reload suricata
+  do:
+    - Place sensors where they see east-west traffic
+    - Keep rule sets updated daily
+    - Forward EVE JSON to your SIEM
+    - Use Suricata’s protocol logs for hunting
+  avoid:
+    - Running IPS mode with untested rules
+    - Ignoring dropped-packet counters on busy sensors
+    - Assuming encryption makes NIDS useless
+    - Leaving thousands of noisy rules enabled
+  cheat:
+    - sudo suricata-update ~~ Download and update rule sets
+    - sudo suricata -T -c CONFIG ~~ Test configuration and rules
+    - eve.json ~~ Alerts and protocol logs in JSON
+    - jq 'select(.event_type=="alert")' ~~ Filter alerts from EVE
+    - sid / rev ~~ Unique rule ID and revision
+  quiz:
+    - What is the main risk of IPS mode? | False positives block legitimate traffic, and an outage can stop the network.
+    - What can an IDS still see in encrypted TLS traffic? | Metadata such as IPs, ports, SNI, certificates and JA4 fingerprints.
+    - Why use custom sids above 1,000,000? | That range is reserved for local rules, avoiding clashes with published rule sets.
+  challenge: Write three custom Suricata rules for attacks from Days 42–49, trigger each from Kali and send the alerts to your SIEM.
+  deliver: Rules, alert JSON and SIEM screenshots in days/day-064.
+
+- day: 65
+  title: Endpoint Security and EDR
+  hook: Antivirus looks for known bad files. EDR records everything a machine does and lets responders act in seconds. Learn how EDR works, what it sees and how attackers try to blind it.
+  level: Intermediate
+  time: 90 min
+  lab: Windows VM with Microsoft Defender, Linux with osquery
+  goals:
+    - Compare antivirus, EPP, EDR and XDR
+    - Explain the telemetry EDR collects and how it detects
+    - Use Defender’s built-in protections like ASR rules
+    - Query endpoints at scale with osquery
+    - Recognise EDR evasion and tampering techniques
+  why:
+    - The frontline sensor | EDR is often where an intrusion is first detected.
+    - One-click response | Isolating a host can stop ransomware spreading in minutes.
+    - Attackers target it | BYOVD and EDR-killer tools are now standard in ransomware playbooks.
+  concepts:
+    - type: table
+      eyebrow: Evolution
+      title: From antivirus to XDR
+      head: [Generation, Focus, Limitation]
+      widths: [2.6, 5.4, 4.13]
+      rows:
+        - Antivirus | Signature matching of files | Misses new and fileless threats
+        - EPP / NGAV | Machine-learning and behaviour blocking | Limited investigation data
+        - EDR | Records process, file, registry and network events; response actions | Endpoint-only view
+        - XDR | Correlates endpoint, identity, email and cloud signals | Usually tied to one vendor’s ecosystem
+    - type: cards
+      eyebrow: Telemetry
+      title: What EDR records
+      cards:
+        - Process tree | Every process, its parent, command line and hashes.
+        - File activity | Creations, modifications, renames — ransomware patterns.
+        - Registry | Persistence and configuration changes.
+        - Network | Connections per process — C2 beacons.
+        - Memory | Injection, suspicious modules, credential access to LSASS.
+        - Response | Isolate host, kill process, quarantine file, live shell.
+    - type: compare
+      eyebrow: Evasion
+      title: How attackers fight EDR — and the counters
+      labels: [Attacker technique, Defender counter]
+      left:
+        - BYOVD — load a vulnerable signed driver to kill EDR
+        - Unhooking and direct system calls
+        - Living off the land to blend in
+        - Disabling the agent with admin rights
+      right:
+        - Microsoft vulnerable driver blocklist and HVCI
+        - Kernel callbacks and ETW telemetry
+        - Behavioural rules on LOLBin command lines
+        - Tamper protection and alerts on agent health
+  labs:
+    - title: Harden Defender with ASR rules
+      goal: Attack Surface Reduction blocks common malware behaviours.
+      shell: ps
+      code: |
+        Get-MpComputerStatus | Select-Object AMServiceEnabled, RealTimeProtectionEnabled, IsTamperProtected
+        # Block Office apps from creating child processes
+        Add-MpPreference -AttackSurfaceReductionRules_Ids D4F940AB-401B-4EFC-AADC-AD5F3C50688A -AttackSurfaceReductionRules_Actions Enabled
+        Get-MpPreference | Select-Object -ExpandProperty AttackSurfaceReductionRules_Ids
+        # Recent detections
+        Get-MpThreatDetection | Select-Object -First 5
+    - title: Query endpoints with osquery
+      goal: SQL for your operating system — the basis of many EDR hunts.
+      code: |
+        sudo apt install -y osquery
+        osqueryi "SELECT pid, name, path, cmdline FROM processes WHERE on_disk = 0;"
+        osqueryi "SELECT p.name, l.port, l.address FROM listening_ports l JOIN processes p USING (pid);"
+        osqueryi "SELECT * FROM crontab;"
+        osqueryi "SELECT username, shell FROM users WHERE shell NOT LIKE '%nologin%';"
+  do:
+    - Turn on tamper protection
+    - Deploy ASR rules in audit mode, then block
+    - Alert when an EDR agent stops reporting
+    - Practise host isolation before an incident
+  avoid:
+    - Excluding whole folders to stop alerts
+    - Disabling EDR for performance complaints
+    - Ignoring agent-health alerts
+    - Trusting EDR alone without other telemetry
+  cheat:
+    - Get-MpComputerStatus ~~ Defender health and settings
+    - Add-MpPreference -AttackSurfaceReductionRules_Ids ~~ Enable an ASR rule
+    - Get-MpThreatDetection ~~ Recent Defender detections
+    - osqueryi "SELECT ... FROM processes" ~~ Query running processes
+    - osqueryi ".tables" ~~ List osquery tables
+  quiz:
+    - What is the key difference between antivirus and EDR? | Antivirus blocks known bad files; EDR records detailed activity and enables investigation and response.
+    - What is BYOVD? | Bring your own vulnerable driver — loading a signed but vulnerable driver to gain kernel access and kill security tools.
+    - What does a processes WHERE on_disk = 0 query find? | Processes whose binary was deleted from disk — common for malware.
+  challenge: Enable five ASR rules in audit mode, run Atomic Red Team tests and report which behaviours each rule would have blocked.
+  deliver: An ASR evaluation table in days/day-065.

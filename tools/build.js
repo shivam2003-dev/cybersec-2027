@@ -126,7 +126,7 @@ function goalsSlide(pres, d) {
   const pills = [["LEVEL", d.level || "Beginner"], ["TIME", d.time || "60–90 min"], ["LAB", d.lab || "Home lab VM"]];
   let px = MX;
   pills.forEach(([k, v], i) => {
-    const w = Math.min(4.6, 0.75 + (k.length + v.length) * 0.105);
+    const w = Math.min(7.4, 0.75 + (k.length + v.length) * 0.105);
     s.addShape("roundRect", { x: px, y: 1.78, w, h: 0.42, rectRadius: 0.21, fill: { color: C.bg2 }, line: { color: C.line, width: 1 }, objectName: `pill${i}` });
     s.addText([{ text: k + "  ", options: { color: C.acc, bold: true } }, { text: v, options: { color: C.ink } }], {
       x: px + 0.18, y: 1.78, w: w - 0.3, h: 0.42, fontFace: MONO, fontSize: 12, valign: "middle", margin: 0, isTextBox: true, objectName: `pillt${i}`,
@@ -254,14 +254,15 @@ function tableSlide(pres, d, c, alt) {
   const s = pres.addSlide();
   chrome(s, d, c.eyebrow || "Reference", c.title, alt ? { bg: C.bg2 } : {});
   if (alt) s.background = { color: C.bg2 };
-  const head = c.head, rows = c.rows.map((r) => r.split(" | "));
+  const head = c.head, rows = c.rows.map((r) => r.split(c.sep || " | "));
   const ncol = head.length;
   const longestCell = Math.max(...rows.flat().map((x) => x.length));
-  const fs = rows.length > 8 || longestCell > 75 ? 14 : rows.length > 6 || longestCell > 60 ? 16 : 18;
+  const fs = rows.length > 8 ? 14 : longestCell > 90 ? 15 : rows.length > 6 || longestCell > 60 ? 16 : 18;
+  const monoCols = c.monoCols || (c.monoFirst ? [0] : []);
   const widths = c.widths || Array(ncol).fill(CW / ncol);
   const data = [head.map((h) => ({ text: h, options: { bold: true, color: C.acc, fontFace: MONO, fontSize: 14, fill: { color: alt ? C.bg : C.bg2 } } }))];
   rows.forEach((r, ri) => data.push(r.map((t, ci) => ({
-    text: t, options: { color: ci === 0 ? C.ink : C.muted, bold: ci === 0, fontFace: ci === 0 && c.monoFirst ? MONO : BODY, fontSize: fs,
+    text: t, options: { color: ci === 0 ? C.ink : monoCols.includes(ci) ? C.acc : C.muted, bold: ci === 0, fontFace: monoCols.includes(ci) ? MONO : BODY, fontSize: monoCols.includes(ci) && ci > 0 ? fs - 1 : fs,
       fill: { color: ri % 2 ? (alt ? C.bg2 : C.bg) : (alt ? C.bg : C.panel) } },
   }))));
   s.addTable(data, { x: MX, y: 1.95, w: CW, colW: widths, border: { type: "solid", pt: 0.75, color: C.line }, margin: [0.07, 0.12, 0.07, 0.12], valign: "middle", objectName: "tbl" });

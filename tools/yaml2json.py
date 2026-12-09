@@ -38,6 +38,12 @@ for f in sorted(glob.glob("content/days-*.yaml")):
             strs("concept title", [c.get("title"), c.get("key", "")])
         for lab in d["labs"]:
             strs("lab", [lab.get("title"), lab.get("goal", ""), lab.get("code")])
+        for c in d["concepts"]:
+            if "rows" in c:
+                for r in c["rows"]:
+                    n = len(str(r).split(c.get("sep", " | ")))
+                    if n != len(c["head"]):
+                        bad.append(f"table '{c['title']}' row has {n} cells, header has {len(c['head'])}: {r}")
         if bad:
             sys.exit(f"{f} day {d['day']}: non-string items (quote them):\n  " + "\n  ".join(bad))
         days.append(d)

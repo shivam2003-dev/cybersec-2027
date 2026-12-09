@@ -1,0 +1,491 @@
+- day: 71
+  title: Static Malware Analysis
+  hook: You can learn a lot about malware without ever running it. Hashes, strings, imports, packers and YARA give fast, safe answers about what a file is and what it might do.
+  level: Intermediate
+  time: 120 min
+  lab: REMnux or FLARE-VM in an isolated VM
+  goals:
+    - Set up a safe, isolated analysis environment
+    - Identify file types, hashes and reputation
+    - Extract strings and indicators of compromise
+    - Inspect PE headers, imports and sections
+    - Detect packing and write a YARA rule from findings
+  why:
+    - Fast triage | Static analysis answers is this malicious? in minutes.
+    - Safe | Nothing executes, so the risk is low.
+    - Feeds detection | Strings, imports and hashes become YARA rules and blocklists.
+  concepts:
+    - type: cards
+      eyebrow: Safe lab
+      title: Building a malware analysis lab
+      cards:
+        - Isolated VM | Host-only or no network; snapshots before every sample.
+        - REMnux | Linux distro packed with malware analysis tools.
+        - FLARE-VM | Windows analysis tool set from Google Cloud’s Mandiant team.
+        - Handling | Store samples zipped with the password infected.
+        - Sources | MalwareBazaar, VirusTotal, theZoo — only in the lab.
+        - Never | Analyse samples on your host or work laptop.
+    - type: table
+      eyebrow: PE file
+      title: Reading a Windows PE file
+      head: [Feature, What to check, Suspicious when]
+      widths: [2.6, 4.4, 5.13]
+      rows:
+        - Compile time | PE header timestamp | Future dates or zeroed (often faked)
+        - Sections | .text, .data, .rsrc and entropy | Odd names like UPX0, entropy close to 8
+        - Imports | DLLs and functions used | VirtualAlloc, WriteProcessMemory, CreateRemoteThread
+        - Strings | URLs, IPs, paths, registry keys | C2 addresses, ransom notes, base64 blobs
+        - Resources | Embedded files and icons | Another executable hidden inside
+        - Signature | Authenticode certificate | Unsigned, or signed with a revoked or stolen certificate
+    - type: compare
+      eyebrow: Packing
+      title: Packed versus unpacked samples
+      labels: [Signs of packing, What to do]
+      left:
+        - Very few imports — LoadLibrary and GetProcAddress
+        - High entropy sections
+        - Packer names like UPX in section names
+        - Few readable strings
+      right:
+        - Identify the packer with Detect It Easy
+        - Unpack known packers — upx -d
+        - Otherwise move to dynamic analysis (Day 72)
+        - Dump the unpacked image from memory
+  labs:
+    - title: First look at a sample
+      goal: In REMnux. Use a known sample from MalwareBazaar or a benign test binary.
+      code: |
+        file sample.exe
+        sha256sum sample.exe
+        exiftool sample.exe | grep -iE "time stamp|product|company"
+        # Detect It Easy — packer and compiler
+        diec sample.exe
+    - title: Strings and indicators
+      goal: FLOSS finds obfuscated strings that the strings command misses.
+      code: |
+        strings -n 8 sample.exe | grep -iE "http|\.exe|HKEY|\\\\Users" | head
+        floss --no static sample.exe | head -40
+        # Pull IOCs — URLs, IPs, domains
+        floss sample.exe | grep -oE "https?://[^ ]+|([0-9]{1,3}\.){3}[0-9]{1,3}" | sort -u
+    - title: PE structure and imports
+      goal: Imports reveal intended behaviour.
+      code: |
+        pip install pefile --break-system-packages
+        python3 -c "import pefile; p=pefile.PE('sample.exe'); [print(s.Name.decode().strip(chr(0)), round(s.get_entropy(),2)) for s in p.sections]"
+        python3 -c "import pefile; p=pefile.PE('sample.exe'); [print(e.dll.decode(), [i.name.decode() for i in e.imports if i.name][:6]) for e in p.DIRECTORY_ENTRY_IMPORT]"
+        capa sample.exe
+  do:
+    - Snapshot the VM before each sample
+    - Record hashes and IOCs as you go
+    - Use capa to map capabilities to ATT&CK
+    - Share IOCs, not samples, with your team
+  avoid:
+    - Double-clicking a sample — ever
+    - Analysing on a networked or work machine
+    - Trusting compile timestamps
+    - Uploading confidential company files to public sandboxes
+  cheat:
+    - file / sha256sum / exiftool ~~ Identity and metadata
+    - diec FILE ~~ Detect It Easy — packer and compiler
+    - floss FILE ~~ Extract obfuscated strings
+    - capa FILE ~~ Capabilities mapped to ATT&CK
+    - upx -d FILE ~~ Unpack UPX
+    - pefile (Python) ~~ Parse PE headers, sections and imports
+  quiz:
+    - Why does high section entropy suggest packing? | Compressed or encrypted data looks random, pushing entropy close to 8.
+    - Which imports suggest process injection? | VirtualAllocEx, WriteProcessMemory and CreateRemoteThread.
+    - What does capa do? | Identifies a program’s capabilities from its code and maps them to ATT&CK.
+  challenge: Statically analyse one recent sample from MalwareBazaar and write a triage report — hashes, type, packer, IOCs, capabilities and a YARA rule.
+  deliver: The triage report and YARA rule in days/day-071.
+
+- day: 72
+  title: Dynamic Malware Analysis and Sandboxes
+  hook: When static analysis hits a wall, run the sample — safely — and watch what it does. Learn sandboxes, process monitoring, fake networks and how malware tries to spot the lab.
+  level: Advanced
+  time: 120 min
+  lab: Isolated Windows VM with FLARE-VM, REMnux running INetSim
+  goals:
+    - Set up a detonation VM with monitoring tools and a fake internet
+    - Monitor processes, files, registry and network during execution
+    - Use public sandboxes responsibly
+    - Recognise anti-analysis and sandbox evasion
+    - Turn behaviour into detections
+  why:
+    - See true behaviour | Packed and obfuscated samples reveal themselves when they run.
+    - Faster than reversing | A sandbox report can answer most triage questions in minutes.
+    - Detection content | Behaviour maps directly to Sigma rules and EDR hunts.
+  concepts:
+    - type: steps
+      eyebrow: Workflow
+      title: A safe detonation workflow
+      steps:
+        - Snapshot | Clean VM, tools ready, no real network
+        - Fake internet | INetSim or FakeNet-NG answers DNS and HTTP
+        - Monitor | Procmon, Process Hacker, Wireshark running
+        - Detonate | Run the sample, interact if needed
+        - Revert | Collect logs, then roll back the snapshot
+    - type: cards
+      eyebrow: Tools
+      title: Dynamic analysis tool kit
+      cards:
+        - Process Monitor | Every file, registry and process event.
+        - System Informer | Live process tree, memory strings, network.
+        - Regshot | Registry and file snapshot diff before and after.
+        - FakeNet-NG / INetSim | Simulated DNS, HTTP and SMTP for the sample.
+        - Wireshark | Exact network behaviour and C2 protocol.
+        - Sandboxes | ANY.RUN, Joe Sandbox, Hybrid Analysis, CAPE.
+    - type: compare
+      eyebrow: Evasion
+      title: Sandbox evasion and counters
+      labels: [Malware checks for, Analyst counter]
+      left:
+        - VM artefacts — VirtualBox drivers, MAC prefixes
+        - Low RAM, few CPUs, no recent files
+        - No user activity — mouse movement, uptime
+        - Long sleeps before acting
+      right:
+        - Harden the VM — rename artefacts, realistic specs
+        - Add documents, browser history, installed apps
+        - Interactive sandboxes and simulated user input
+        - Sleep patching and longer runs
+  labs:
+    - title: Start a fake internet on REMnux
+      goal: The Windows VM uses REMnux as its gateway and DNS server.
+      code: |
+        sudo nano /etc/inetsim/inetsim.conf
+        | service_bind_address 10.99.99.1
+        | dns_default_ip 10.99.99.1
+        sudo inetsim
+        # Capture everything the sample sends
+        sudo tcpdump -i eth1 -w detonation.pcap
+    - title: Detonate and monitor
+      goal: On the Windows analysis VM — snapshot first.
+      shell: ps
+      code: |
+        # Start Procmon with a filter on the sample’s process name, and take a Regshot baseline
+        .\Procmon64.exe /AcceptEula /Quiet /BackingFile C:\analysis\run1.pml
+        Start-Process C:\samples\sample.exe
+        Start-Sleep 120
+        .\Procmon64.exe /Terminate
+        # Export to CSV and look for persistence and dropped files
+        .\Procmon64.exe /OpenLog C:\analysis\run1.pml /SaveAs C:\analysis\run1.csv
+    - title: Read the evidence
+      goal: Summarise behaviour into detections.
+      code: |
+        grep -iE "RegSetValue.*\\\\Run|CreateFile.*AppData|Process Create" run1.csv | head -20
+        tshark -r detonation.pcap -Y "dns || http.request" -T fields -e dns.qry.name -e http.host -e http.request.uri | sort -u
+        # Turn the findings into a Sigma rule (Day 63) and a Suricata rule (Day 64)
+  do:
+    - Revert to a clean snapshot after every run
+    - Use a fake internet by default
+    - Record timestamps of each action
+    - Combine sandbox reports with your own analysis
+  avoid:
+    - Letting samples reach the real internet without a plan
+    - Uploading sensitive company files to public sandboxes
+    - Trusting a clean sandbox result as proof of safety
+    - Running samples with shared folders enabled
+  cheat:
+    - Procmon64.exe /BackingFile FILE ~~ Record all file and registry activity
+    - Regshot 1st shot / 2nd shot / compare ~~ Registry and file diff
+    - inetsim ~~ Fake internet services on REMnux
+    - fakenet ~~ Fake network on FLARE-VM
+    - ANY.RUN / Hybrid Analysis ~~ Online interactive sandboxes
+  quiz:
+    - Why use a fake internet during detonation? | The sample can resolve and contact C2 so you see its behaviour, without reaching real attacker infrastructure.
+    - Name two sandbox evasion techniques. | Checking for VM artefacts and sleeping for a long time before acting.
+    - Why revert the snapshot after each run? | So every analysis starts from a clean, known state with no leftover infection.
+  challenge: Detonate a sample in your lab (or study a public sandbox report) and produce a behaviour report — processes, persistence, network and ATT&CK mapping.
+  deliver: The behaviour report and derived detection rules in days/day-072.
+
+- day: 73
+  title: Threat Intelligence and Threat Hunting
+  hook: Don’t wait for alerts. Threat intelligence tells you what attackers are doing; threat hunting goes looking for them in your environment before they’re detected.
+  level: Intermediate–Advanced
+  time: 120 min
+  lab: MISP or OpenCTI demo, your SIEM
+  goals:
+    - Distinguish strategic, operational, tactical and technical intelligence
+    - Use the Pyramid of Pain to value indicators
+    - Consume and share intel with STIX/TAXII and MISP
+    - Build hypothesis-driven hunts
+    - Turn successful hunts into permanent detections
+  why:
+    - Know your adversaries | Groups targeting your sector reuse techniques you can prepare for.
+    - Find the quiet ones | Hunting finds intrusions that never triggered an alert.
+    - Grows the detection library | Every good hunt becomes a new rule.
+  concepts:
+    - type: steps
+      eyebrow: Pyramid of Pain
+      title: The Pyramid of Pain
+      steps:
+        - Hashes | Trivial for attackers to change
+        - IP addresses | Easy to change
+        - Domains | Simple to change
+        - Artefacts | Network and host traces — annoying to change
+        - Tools | Challenging to replace
+        - TTPs | Tough — attackers must change how they operate
+    - type: table
+      eyebrow: Intel types
+      title: Types of threat intelligence
+      head: [Type, Audience, Example]
+      widths: [2.4, 3.4, 6.33]
+      rows:
+        - Strategic | Leadership | Ransomware trends in Indian manufacturing
+        - Operational | IR and SOC leads | A group is phishing finance teams with fake invoices this month
+        - Tactical | Detection engineers | The group uses rundll32 with unusual exports (TTPs)
+        - Technical | Tools and SOC | Domains, IPs and hashes (IOCs)
+    - type: cards
+      eyebrow: Hunting
+      title: Hypothesis-driven hunting
+      cards:
+        - Hypothesis | Attackers use scheduled tasks for persistence on servers.
+        - Data | Which logs prove or disprove it? Events 4698 and Sysmon.
+        - Query | Search for rare task names, paths and creators.
+        - Analyse | Stack and compare — rare is interesting.
+        - Outcome | Found, not found, or found a visibility gap.
+        - Automate | Convert into a detection rule.
+  labs:
+    - title: Pull indicators from public feeds
+      goal: abuse.ch feeds are free and widely used.
+      code: |
+        # Recent malicious URLs from URLhaus
+        curl -s -H "Auth-Key: $ABUSE_KEY" https://urlhaus-api.abuse.ch/v1/urls/recent/limit/20/ | jq -r '.urls[] | [.url, .threat] | @tsv'
+        # Known botnet C2 IPs from Feodo Tracker
+        curl -s https://feodotracker.abuse.ch/downloads/ipblocklist.txt | grep -v "^#" | head
+        # Check your proxy or DNS logs against them
+        grep -Ff feodo-ips.txt /var/log/squid/access.log
+    - title: A stacking hunt
+      goal: Rare things are interesting. Count and look at the bottom of the list.
+      code: |
+        # Linux — rare parent and child pairs across hosts (from collected ps logs)
+        awk '{print $NF}' ps-*.txt | sort | uniq -c | sort -n | head -20
+        # Windows — rare scheduled task actions across machines
+        | Get-ScheduledTask | ForEach-Object { $_.Actions.Execute } | Group-Object | Sort-Object Count | Select-Object -First 15
+    - title: Hunt in the SIEM
+      goal: Example hypothesis — PowerShell is downloading content on workstations.
+      shell: none
+      code: |
+        | SPL: index=sysmon EventCode=1 Image="*powershell.exe"
+        |      (CommandLine="*DownloadString*" OR CommandLine="*Invoke-WebRequest*" OR CommandLine="*-enc*")
+        |      | stats count values(CommandLine) by host, User
+        | KQL: DeviceProcessEvents | where FileName =~ "powershell.exe"
+        |      | where ProcessCommandLine has_any ("DownloadString","IWR","-enc")
+  do:
+    - Prioritise intel about your sector and region
+    - Hunt for TTPs, not just IOCs
+    - Document every hunt, even empty ones
+    - Feed findings back into detections
+  avoid:
+    - Blocking huge IOC feeds without validation
+    - Hunting with no hypothesis
+    - Treating intel as fact without checking sources and age
+    - Sharing sensitive intel outside its TLP marking
+  cheat:
+    - Pyramid of Pain ~~ Hashes → IPs → domains → artefacts → tools → TTPs
+    - TLP:RED / AMBER / GREEN / CLEAR ~~ Traffic Light Protocol sharing levels
+    - STIX / TAXII ~~ Standard intel format and transport
+    - MISP / OpenCTI ~~ Open-source threat intel platforms
+    - sort | uniq -c | sort -n ~~ Stacking — rare first
+  quiz:
+    - Why are TTPs at the top of the Pyramid of Pain? | They are the hardest for attackers to change, so detecting them causes the most pain.
+    - What is a hunting hypothesis? | A testable statement about attacker behaviour that may be present, guiding what data to examine.
+    - What does TLP:AMBER mean? | Share only within your organisation and with clients who need to know.
+  challenge: Pick a threat group targeting your sector, list five of its TTPs and run one hypothesis-driven hunt in your lab SIEM.
+  deliver: A hunt report — hypothesis, data, queries, results and new detection — in days/day-073.
+
+- day: 74
+  title: SOAR and Security Automation
+  hook: Analysts drown in repetitive work. SOAR automates the boring parts — enrichment, ticketing, containment — so humans focus on judgement. Build your first playbook today.
+  level: Intermediate
+  time: 120 min
+  lab: Shuffle (open-source SOAR) in Docker, Python
+  goals:
+    - Explain SOAR — orchestration, automation and response
+    - Identify tasks that are safe and valuable to automate
+    - Build an enrichment playbook with Shuffle or Python
+    - Add human approval steps for risky actions
+    - Measure the time saved
+  why:
+    - Alert volume keeps rising | Automation is the only way small teams keep up.
+    - Consistency | Playbooks run the same way every time, at 3 a.m. too.
+    - Skills combine | SOAR blends scripting, APIs and SOC knowledge — a valuable mix.
+  concepts:
+    - type: cards
+      eyebrow: What to automate
+      title: Good first automations
+      cards:
+        - Enrichment | Look up IPs, domains and hashes in threat intel.
+        - Phishing triage | Parse reported emails, extract and check URLs and attachments.
+        - User context | Pull manager, department and recent logins.
+        - Ticketing | Create and update cases automatically.
+        - Notifications | Alert on-call staff with context.
+        - Containment with approval | Isolate host or disable user after a human clicks approve.
+    - type: steps
+      eyebrow: Playbook
+      title: An enrichment playbook
+      steps:
+        - Trigger | SIEM alert via webhook
+        - Extract | Pull IPs, domains, hashes and users
+        - Enrich | VirusTotal, AbuseIPDB, internal asset data
+        - Decide | Score risk; auto-close obvious false positives
+        - Act | Open ticket, notify, or request approval to contain
+    - type: compare
+      eyebrow: Guardrails
+      title: Automate safely
+      labels: [Safe to fully automate, Keep a human in the loop]
+      left:
+        - Lookups and enrichment
+        - Creating and updating tickets
+        - Blocking known-bad hashes everywhere
+        - Collecting evidence
+      right:
+        - Disabling executive or service accounts
+        - Isolating servers
+        - Deleting emails from all mailboxes
+        - Anything that can cause an outage
+  labs:
+    - title: Run Shuffle locally
+      goal: Open-source SOAR with drag-and-drop workflows.
+      code: |
+        git clone https://github.com/Shuffle/Shuffle && cd Shuffle
+        mkdir shuffle-database && sudo chown -R 1000:1000 shuffle-database
+        docker compose up -d
+        # UI on http://127.0.0.1:3001 — create a workflow with a Webhook trigger
+    - title: An enrichment script in Python
+      goal: The same logic as a playbook, as code you can version.
+      code: |
+        cat > enrich.py << 'EOF'
+        | import os, sys, requests
+        | ip = sys.argv[1]
+        | r = requests.get("https://api.abuseipdb.com/api/v2/check", params={"ipAddress": ip, "maxAgeInDays": 90},
+        |                  headers={"Key": os.environ["ABUSEIPDB_KEY"], "Accept": "application/json"}).json()["data"]
+        | verdict = "BLOCK?" if r["abuseConfidenceScore"] > 75 else "monitor"
+        | print(f"{ip} score={r['abuseConfidenceScore']} country={r['countryCode']} reports={r['totalReports']} → {verdict}")
+        | EOF
+        python3 enrich.py 185.220.101.1
+    - title: Wire the SIEM to the playbook
+      goal: Send high-severity Wazuh alerts to a Shuffle webhook.
+      code: |
+        # In /var/ossec/etc/ossec.conf on the Wazuh manager
+        | <integration>
+        |   <name>shuffle</name>
+        |   <hook_url>http://10.10.10.30:3001/api/v1/hooks/webhook_XXXX</hook_url>
+        |   <level>10</level>
+        |   <alert_format>json</alert_format>
+        | </integration>
+        sudo systemctl restart wazuh-manager
+  do:
+    - Automate enrichment first — low risk, high value
+    - Require approval for disruptive actions
+    - Version playbooks and test them like code
+    - Track time saved per playbook
+  avoid:
+    - Automating a broken manual process
+    - Hard-coding API keys in playbooks
+    - Auto-blocking based on a single weak signal
+    - Playbooks nobody owns or monitors
+  cheat:
+    - Webhook trigger ~~ How SIEMs start SOAR playbooks
+    - AbuseIPDB / VirusTotal APIs ~~ Common enrichment sources
+    - Shuffle / Tines / Sentinel Logic Apps ~~ SOAR platforms
+    - os.environ["KEY"] ~~ Read secrets from the environment, not code
+  quiz:
+    - Which tasks are best to automate first? | Low-risk, repetitive ones like enrichment and ticket creation.
+    - Why keep a human in the loop for containment? | Wrong automated actions can cause outages or disable critical accounts.
+    - What does a webhook trigger do? | Lets one system send an event that starts a workflow in another.
+  challenge: Build a phishing-report playbook that extracts URLs from a reported email, checks them in two intel sources and opens a ticket with a verdict.
+  deliver: Workflow export or script, plus a test run, in days/day-074. Phase 6 complete!
+
+- day: 75
+  title: Cloud Fundamentals and Shared Responsibility
+  hook: Welcome to Phase 7. Most new workloads run in the cloud, and most cloud breaches come from customer mistakes, not provider failures. Start with the model that explains why.
+  level: Beginner–Intermediate
+  time: 75 min
+  lab: Free-tier accounts on AWS, Azure or GCP
+  goals:
+    - Explain IaaS, PaaS, SaaS and serverless
+    - Apply the shared responsibility model to each service type
+    - Describe the cloud control plane versus data plane
+    - Name the top cloud risks — identity, misconfiguration, exposed secrets
+    - Set up a safe personal cloud lab with budget alerts
+  why:
+    - Misconfiguration dominates | Most cloud incidents involve customer-side mistakes like public storage and over-privileged identities.
+    - Identity is the perimeter | In the cloud, stolen keys and tokens can reach everything through the API.
+    - In every job description | Cloud security skills appear in a large share of security job postings.
+  concepts:
+    - type: table
+      eyebrow: Shared responsibility
+      title: Who secures what
+      head: [Layer, IaaS (VMs), PaaS, SaaS]
+      widths: [3.0, 3.0, 3.0, 3.13]
+      rows:
+        - Data and access | Customer | Customer | Customer
+        - Identity and accounts | Customer | Customer | Customer
+        - Application | Customer | Customer | Provider
+        - OS and runtime | Customer | Provider | Provider
+        - Network controls | Customer | Shared | Provider
+        - Physical, hypervisor | Provider | Provider | Provider
+    - type: compare
+      eyebrow: Planes
+      title: Control plane versus data plane
+      labels: [Control plane, Data plane]
+      left:
+        - The cloud provider’s management API
+        - Create VMs, change IAM, open security groups
+        - Logged by CloudTrail, Activity Log, Audit Logs
+        - Compromise means account takeover
+      right:
+        - Your workloads and the data they handle
+        - SSH into VMs, query databases, read buckets
+        - Logged by OS, app and data access logs
+        - Compromise means a breach of that workload
+    - type: cards
+      eyebrow: Risks
+      title: The top cloud risks
+      cards:
+        - Over-privileged identities | Admin rights everywhere, long-lived access keys.
+        - Public exposure | Open buckets, databases and management ports.
+        - Leaked secrets | Keys in Git, CI logs and container images.
+        - Missing logging | Audit logs not enabled or not monitored.
+        - Weak root account | No MFA on the most powerful account.
+        - Shadow accounts | Projects nobody tracks.
+  labs:
+    - title: Secure a new AWS account
+      goal: First steps on any new cloud account — from AWS CloudShell or your terminal.
+      code: |
+        aws sts get-caller-identity
+        # Root MFA status — 1 means enabled
+        aws iam get-account-summary --query 'SummaryMap.AccountMFAEnabled'
+        # Is CloudTrail recording?
+        aws cloudtrail describe-trails --query 'trailList[].Name'
+        # Budget alert so the lab never surprises you
+        aws budgets create-budget --account-id $(aws sts get-caller-identity --query Account --output text) --budget '{"BudgetName":"lab","BudgetLimit":{"Amount":"5","Unit":"USD"},"TimeUnit":"MONTHLY","BudgetType":"COST"}'
+    - title: Find public exposure fast
+      goal: Look for internet-open security groups and public buckets.
+      code: |
+        aws ec2 describe-security-groups --query "SecurityGroups[?IpPermissions[?IpRanges[?CidrIp=='0.0.0.0/0']]].[GroupId,GroupName]" --output table
+        aws s3api list-buckets --query 'Buckets[].Name' --output text | tr '\t' '\n' | while read b; do
+        | echo -n "$b: "; aws s3api get-public-access-block --bucket $b --query 'PublicAccessBlockConfiguration.BlockPublicAcls' 2>/dev/null || echo "no block"; done
+  do:
+    - Enable MFA on root and lock its keys away
+    - Turn on audit logging in every account and region
+    - Use short-lived credentials and SSO
+    - Set budget alerts on lab accounts
+  avoid:
+    - Using the root account day to day
+    - Long-lived access keys on laptops
+    - Opening 0.0.0.0/0 to SSH or RDP
+    - Assuming the provider secures your configuration
+  cheat:
+    - aws sts get-caller-identity ~~ Who am I in AWS?
+    - az account show ~~ Current Azure subscription
+    - gcloud config list ~~ Current GCP project and account
+    - aws cloudtrail describe-trails ~~ Is audit logging on?
+    - aws ec2 describe-security-groups ~~ Network rules
+  quiz:
+    - In IaaS, who patches the guest operating system? | The customer.
+    - What is the control plane? | The provider’s management API used to create and configure resources.
+    - Why are long-lived access keys risky? | They are often leaked and stay valid until manually rotated or deleted.
+  challenge: Create free-tier accounts on one cloud, secure the root account, enable audit logging and budget alerts, and document each step.
+  deliver: A secure-account checklist with screenshots in days/day-075.

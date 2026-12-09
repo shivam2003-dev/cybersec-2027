@@ -1,0 +1,510 @@
+- day: 31
+  title: SSO, OAuth 2.0, OpenID Connect and SAML
+  hook: Sign in with Google and corporate SSO run on a handful of protocols. Learn how tokens flow — and how attackers steal, forge and abuse them.
+  level: Intermediate
+  time: 90 min
+  lab: Browser dev tools and jwt tools on Linux
+  goals:
+    - Explain single sign-on and the identity provider and service provider roles
+    - Distinguish authentication (OIDC, SAML) from authorization (OAuth 2.0)
+    - Walk through the OAuth authorization code flow with PKCE
+    - Decode and inspect JWTs and spot common JWT flaws
+    - Recognise OAuth consent phishing and token theft
+  why:
+    - One login, every app | SSO is great for users — and means one stolen session can unlock everything.
+    - Tokens are the new passwords | Attackers increasingly steal tokens and cookies instead of passwords.
+    - API security depends on it | Nearly every modern API uses OAuth access tokens or JWTs.
+  concepts:
+    - type: table
+      eyebrow: Protocols
+      title: Which protocol does what
+      head: [Protocol, Purpose, Token format]
+      widths: [2.6, 5.4, 4.13]
+      rows:
+        - SAML 2.0 | Enterprise SSO for web apps | Signed XML assertions
+        - OAuth 2.0 | Delegated authorization — app X may read your calendar | Access tokens, refresh tokens
+        - OpenID Connect | Authentication layer on top of OAuth | ID token as a JWT
+        - Kerberos | On-premises Windows SSO | Tickets (Day 30)
+    - type: steps
+      eyebrow: OAuth flow
+      title: Authorization code flow with PKCE
+      steps:
+        - Redirect | App sends the user to the identity provider with a code challenge
+        - Login and consent | User signs in and approves the requested scopes
+        - Code | Provider redirects back with a one-time authorization code
+        - Exchange | App swaps the code plus the PKCE verifier for tokens
+        - API call | App uses the access token on the API
+    - type: cards
+      eyebrow: JWT
+      title: Anatomy of a JSON Web Token
+      cards:
+        - Header | Algorithm and token type — for example RS256.
+        - Payload | Claims — sub, iss, aud, exp, scopes and roles.
+        - Signature | Proves the token wasn’t changed. Base64 is encoding, not encryption.
+        - alg none | Old libraries accepted unsigned tokens — always reject them.
+        - Weak secrets | HS256 tokens signed with guessable secrets can be cracked and forged.
+        - Missing checks | Always validate issuer, audience and expiry.
+    - type: cards
+      eyebrow: Attacks
+      title: How SSO and OAuth get abused
+      cards:
+        - Consent phishing | A malicious app asks for mail and file scopes; the user clicks Accept.
+        - Token theft | Infostealers and AiTM kits steal session and refresh tokens.
+        - Open redirect | A loose redirect_uri sends the code to the attacker.
+        - Golden SAML | Stolen token-signing certificates let attackers forge logins to any app.
+        - Device code phishing | The attacker gets the victim to enter a code that authorises the attacker’s device.
+        - Over-broad scopes | Apps that ask for far more than they need.
+  labs:
+    - title: Decode a JWT by hand
+      goal: Base64url-decode the header and payload — no tools needed.
+      code: |
+        TOKEN='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhbGljZSIsInJvbGUiOiJ1c2VyIn0.sig'
+        echo $TOKEN | cut -d. -f1 | base64 -d 2>/dev/null; echo
+        > {"alg":"HS256","typ":"JWT"}
+        echo $TOKEN | cut -d. -f2 | base64 -d 2>/dev/null; echo
+        > {"sub":"alice","role":"user"}
+    - title: Create and verify JWTs in Python
+      goal: See why the verifying side must check the algorithm.
+      code: |
+        pip install pyjwt --break-system-packages
+        python3 - << 'EOF'
+        | import jwt, time
+        | key = "use-a-long-random-secret"
+        | t = jwt.encode({"sub": "alice", "exp": int(time.time()) + 300}, key, algorithm="HS256")
+        | print(jwt.decode(t, key, algorithms=["HS256"]))
+        | EOF
+    - title: Find weak JWT secrets in the lab
+      goal: Crack a lab token signed with a weak secret — only tokens you created.
+      code: |
+        # Create a token signed with a weak secret
+        python3 -c "import jwt; print(jwt.encode({'sub':'bob','role':'user'}, 'secret123', algorithm='HS256'))" > weak.jwt
+        # hashcat mode 16500 = JWT
+        hashcat -m 16500 weak.jwt /usr/share/wordlists/rockyou.txt
+  do:
+    - Use the authorization code flow with PKCE
+    - Validate signature, issuer, audience and expiry on every token
+    - Review and restrict OAuth app consent in your tenant
+    - Keep access tokens short-lived
+  avoid:
+    - Storing tokens in localStorage on sensitive apps
+    - Accepting alg none or switching algorithms
+    - Wildcard redirect URIs
+    - Letting users consent to any third-party app
+  cheat:
+    - cut -d. -f2 | base64 -d ~~ Decode a JWT payload
+    - jwt.io ~~ Inspect JWTs in the browser (never paste production tokens)
+    - hashcat -m 16500 TOKEN WORDLIST ~~ Test a JWT secret’s strength
+    - Browser dev tools → Application → Cookies ~~ Inspect session cookies
+    - Network tab → filter authorize ~~ Watch an OAuth redirect flow
+  quiz:
+    - Is OAuth 2.0 an authentication protocol? | No — it is for authorization. OpenID Connect adds authentication on top.
+    - Is the payload of a JWT secret? | No — it is only base64url-encoded; anyone can read it. The signature only prevents tampering.
+    - What is consent phishing? | Tricking a user into granting a malicious app OAuth permissions to their data.
+  challenge: Watch a Sign in with Google or GitHub flow in your browser’s network tab and label every redirect, parameter and token.
+  deliver: An annotated flow diagram (redact secrets) in days/day-031.
+
+- day: 32
+  title: Cryptography I — Encryption and Hashing
+  hook: Crypto protects every password, connection and backup. You don’t need to be a mathematician — you need to choose the right primitive and avoid the classic mistakes.
+  level: Intermediate
+  time: 90 min
+  lab: Linux VM with openssl and gpg
+  goals:
+    - Compare symmetric and asymmetric encryption and where each is used
+    - Explain hashing, HMAC and digital signatures
+    - Know which algorithms are modern and which are broken
+    - Understand modes of operation and why AES-GCM is preferred
+    - Encrypt, hash and sign files from the command line
+  why:
+    - Wrong crypto is worse than none | Weak algorithms and bad modes give a false sense of security.
+    - Ransomware is crypto too | Understanding encryption helps you understand ransomware and recovery.
+    - It shows up everywhere | TLS, VPNs, disk encryption, passwords, code signing and JWTs.
+  concepts:
+    - type: compare
+      eyebrow: Encryption types
+      title: Symmetric versus asymmetric encryption
+      labels: [Symmetric, Asymmetric]
+      left:
+        - One shared secret key encrypts and decrypts
+        - Very fast — bulk data, disks, backups
+        - AES-256-GCM, ChaCha20-Poly1305
+        - Hard part — sharing the key safely
+      right:
+        - Public key encrypts or verifies; private key decrypts or signs
+        - Slow — used for key exchange and signatures
+        - RSA, elliptic curves (ECDH, Ed25519)
+        - Solves key distribution; threatened by quantum computers (Day 34)
+    - type: cards
+      eyebrow: Integrity
+      title: Hashes, MACs and signatures
+      cards:
+        - Hash | One-way fingerprint of data — SHA-256, SHA-3, BLAKE2. Same input, same output.
+        - HMAC | A hash with a secret key — proves integrity and that the sender knows the key.
+        - Digital signature | Signed with a private key, verified with the public key — proves origin.
+        - Password hashing | Deliberately slow — Argon2id, bcrypt (Day 29).
+        - Collision | Two inputs with the same hash. MD5 and SHA-1 have practical collisions.
+        - Encoding is not encryption | Base64 and hex hide nothing.
+    - type: table
+      eyebrow: Algorithms
+      title: Use, avoid, or retire
+      head: [Purpose, Use in 2027, Avoid]
+      widths: [3.0, 4.8, 4.33]
+      rows:
+        - Symmetric encryption | AES-GCM, ChaCha20-Poly1305 | DES, 3DES, RC4, AES-ECB
+        - Hashing | SHA-256, SHA-3, BLAKE2/3 | MD5, SHA-1
+        - Key exchange | X25519, ECDHE — hybrid with ML-KEM | Static RSA key exchange
+        - Signatures | Ed25519, ECDSA, RSA-PSS 3072+ | RSA 1024, DSA
+        - Passwords | Argon2id, scrypt, bcrypt | Unsalted or fast hashes
+    - type: points
+      eyebrow: Modes
+      title: Why the mode matters
+      points:
+        - ECB encrypts identical blocks identically — patterns leak (the famous ECB penguin)
+        - CBC hides patterns but needs a random IV and separate integrity protection
+        - GCM gives encryption and integrity together — authenticated encryption
+        - Never reuse a nonce with the same key in GCM — it breaks security
+        - Use well-reviewed libraries; never invent your own crypto
+      key: Choose authenticated encryption (AES-GCM or ChaCha20-Poly1305) from a trusted library. Most real-world crypto failures are misuse, not broken math.
+  labs:
+    - title: Hash and verify
+      goal: Different algorithms, same idea — one changed byte changes everything.
+      code: |
+        echo "hello" | sha256sum
+        echo "hellp" | sha256sum
+        # Verify a download against its published checksum
+        sha256sum ubuntu.iso | grep -i "$(cat SHA256SUMS | grep ubuntu.iso | cut -d' ' -f1)"
+        # Keyed hash — HMAC
+        echo -n "amount=100" | openssl dgst -sha256 -hmac "shared-secret"
+    - title: Symmetric encryption with OpenSSL
+      goal: AES-256 with a key derived from a passphrase using PBKDF2.
+      code: |
+        echo "Quarterly results — confidential" > report.txt
+        openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in report.txt -out report.enc
+        xxd report.enc | head -2
+        openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in report.enc
+        # For real files prefer age or gpg, which add integrity checks
+    - title: Sign and verify with Ed25519
+      goal: Prove a file came from you and wasn’t modified.
+      code: |
+        openssl genpkey -algorithm ed25519 -out sign.key
+        openssl pkey -in sign.key -pubout -out sign.pub
+        openssl pkeyutl -sign -inkey sign.key -rawin -in report.txt -out report.sig
+        openssl pkeyutl -verify -pubin -inkey sign.pub -rawin -in report.txt -sigfile report.sig
+        > Signature Verified Successfully
+  do:
+    - Use authenticated encryption — AES-GCM or ChaCha20-Poly1305
+    - Use proven libraries and tools such as age, gpg and libsodium
+    - Protect and rotate keys — the key is the secret, not the algorithm
+    - Verify checksums and signatures of downloads
+  avoid:
+    - MD5 or SHA-1 for security
+    - ECB mode
+    - Hard-coding keys in source code
+    - Rolling your own crypto
+  cheat:
+    - sha256sum FILE ~~ SHA-256 hash of a file
+    - openssl dgst -sha256 -hmac KEY ~~ HMAC of data
+    - openssl enc -aes-256-cbc -pbkdf2 ~~ Encrypt with a passphrase
+    - openssl genpkey -algorithm ed25519 ~~ Generate a signing key
+    - openssl pkeyutl -sign / -verify ~~ Sign or verify a file
+    - age -p FILE > FILE.age ~~ Simple modern file encryption
+  quiz:
+    - Why is ECB mode insecure? | Identical plaintext blocks produce identical ciphertext blocks, leaking patterns.
+    - What does a digital signature prove? | That the holder of the private key signed the data and it hasn’t changed since.
+    - Is base64 encryption? | No — it is reversible encoding with no key.
+  challenge: Encrypt a file for a friend using their public key (gpg or age), have them decrypt it, and sign a message they can verify.
+  deliver: The commands (no private keys) and verification output in days/day-032.
+
+- day: 33
+  title: Cryptography II — PKI, Certificates and OpenSSL
+  hook: Every padlock in your browser rests on a chain of trust. Learn how certificates and PKI work, build your own CA and spot certificate problems in seconds.
+  level: Intermediate
+  time: 90 min
+  lab: Linux VM with openssl
+  goals:
+    - Explain PKI — CAs, intermediates, leaf certificates and trust stores
+    - Read X.509 certificate fields — subject, SAN, validity, key usage
+    - Create a private CA and issue a server certificate
+    - Explain revocation, Certificate Transparency and short-lived certificates
+    - Troubleshoot certificate chain problems
+  why:
+    - Outages and attacks | Expired certificates cause outages; mis-issued ones enable interception.
+    - Shorter lifetimes are coming | Public TLS certificate lifetimes are being cut in phases toward 47 days, so automation is mandatory.
+    - Recon goldmine | Certificate Transparency logs reveal a company’s subdomains to anyone.
+  concepts:
+    - type: steps
+      eyebrow: Chain of trust
+      title: How a browser trusts a certificate
+      steps:
+        - Root CA | Self-signed and pre-installed in the OS or browser trust store
+        - Intermediate CA | Signed by the root; issues day-to-day certificates
+        - Leaf certificate | Issued to the website, lists its names in the SAN
+        - Validation | Browser checks signatures, names, dates and revocation
+        - Padlock | All checks pass — the session is encrypted and authenticated
+    - type: table
+      eyebrow: X.509 fields
+      title: Certificate fields that matter
+      head: [Field, Meaning]
+      widths: [3.4, 8.73]
+      rows:
+        - Subject / Issuer | Who the certificate is for, and who signed it
+        - Subject Alternative Name | The hostnames the certificate is valid for — browsers check this
+        - Validity | notBefore and notAfter dates
+        - Key usage / Extended key usage | What the key may do — server auth, client auth, code signing
+        - Basic constraints | Whether it can act as a CA
+        - Public key | Algorithm and size — RSA 2048+ or ECDSA P-256+
+    - type: cards
+      eyebrow: Ecosystem
+      title: Keeping certificates trustworthy
+      cards:
+        - ACME and Let’s Encrypt | Free, automated certificates that renew themselves.
+        - Revocation | CRLs and OCSP mark compromised certificates — browsers check imperfectly.
+        - Certificate Transparency | Public logs of every issued certificate — monitor for your domains.
+        - CAA records | DNS records that say which CAs may issue for your domain.
+        - Private PKI | Internal CAs for mTLS, VPNs, Wi-Fi and devices.
+        - mTLS | Both client and server present certificates — common in service meshes.
+  labs:
+    - title: Inspect a real certificate chain
+      goal: See the chain and the fields a browser checks.
+      code: |
+        echo | openssl s_client -connect github.com:443 -servername github.com -showcerts 2>/dev/null | grep -E "s:|i:"
+        echo | openssl s_client -connect github.com:443 2>/dev/null | openssl x509 -noout -text | grep -A1 -E "Subject Alternative|Not After"
+        # Subdomains from Certificate Transparency logs
+        curl -s "https://crt.sh/?q=%25.example.com&output=json" | jq -r '.[].name_value' | sort -u | head
+    - title: Build your own CA
+      goal: A private root CA for your lab.
+      code: |
+        openssl req -x509 -newkey rsa:4096 -sha256 -days 3650 -nodes -keyout ca.key -out ca.crt -subj "/CN=NullRoute Lab Root CA"
+        # Server key and certificate signing request
+        openssl req -newkey rsa:2048 -nodes -keyout web.key -out web.csr -subj "/CN=web.lab.local"
+        printf "subjectAltName=DNS:web.lab.local\nextendedKeyUsage=serverAuth" > ext.cnf
+        openssl x509 -req -in web.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 90 -sha256 -extfile ext.cnf -out web.crt
+        openssl verify -CAfile ca.crt web.crt
+        > web.crt: OK
+    - title: Serve it and trust it
+      goal: Test the chain end to end with openssl’s built-in server.
+      code: |
+        openssl s_server -accept 8443 -cert web.crt -key web.key -www &
+        # Fails — your system doesn’t trust the lab CA yet
+        curl https://web.lab.local:8443 --resolve web.lab.local:8443:127.0.0.1
+        # Works — trust the CA for this request only
+        curl --cacert ca.crt https://web.lab.local:8443 --resolve web.lab.local:8443:127.0.0.1 | head -3
+  do:
+    - Automate issuance and renewal with ACME
+    - Monitor Certificate Transparency for your domains
+    - Set CAA records
+    - Protect CA private keys — offline or in an HSM
+  avoid:
+    - Expired or self-signed certificates in production
+    - Disabling certificate verification with curl -k in scripts
+    - Wildcard certificates shared across many servers
+    - Forgetting internal certificates until they expire
+  cheat:
+    - openssl x509 -in CERT -noout -text ~~ Read every certificate field
+    - openssl s_client -connect HOST:443 -showcerts ~~ Show the served chain
+    - openssl verify -CAfile CA CERT ~~ Validate a chain
+    - openssl req -newkey rsa:2048 -nodes ~~ Create a key and CSR
+    - curl -s "https://crt.sh/?q=%25.DOMAIN&output=json" ~~ Certificate Transparency search
+    - dig DOMAIN CAA ~~ Which CAs may issue for a domain
+  quiz:
+    - Which certificate field do browsers check for the hostname? | The Subject Alternative Name (SAN).
+    - Why are shorter certificate lifetimes coming? | They limit the damage from mis-issued or compromised certificates and force automation.
+    - How can CT logs help attackers? | They reveal every subdomain a company has requested certificates for.
+  challenge: Build a two-tier lab PKI (root plus intermediate), issue a server certificate from the intermediate and verify the full chain.
+  deliver: The commands and openssl verify output in days/day-033.
+
+- day: 34
+  title: Post-Quantum Cryptography
+  hook: A large quantum computer would break RSA and elliptic curves. Attackers are already harvesting encrypted data to decrypt later. Here’s what post-quantum crypto is and how migration works.
+  level: Intermediate
+  time: 75 min
+  lab: Linux VM with OpenSSL 3.5+ (or Docker)
+  goals:
+    - Explain why Shor’s algorithm threatens RSA and ECC but not AES
+    - Describe harvest now, decrypt later
+    - Know the NIST standards — ML-KEM, ML-DSA and SLH-DSA
+    - Explain hybrid key exchange and crypto-agility
+    - Build a crypto inventory as the first migration step
+  why:
+    - Long-lived secrets at risk | Data intercepted today — health, defence, financial — may still be sensitive in 10–15 years.
+    - Migration timelines are set | NIST plans to deprecate quantum-vulnerable RSA and ECC by 2030 and disallow them by 2035.
+    - Already deployed | Major browsers and CDNs already use hybrid post-quantum key exchange in TLS.
+  concepts:
+    - type: compare
+      eyebrow: Impact
+      title: What quantum computers break — and don’t
+      labels: [Broken by Shor’s algorithm, Weakened but OK]
+      left:
+        - RSA encryption and signatures
+        - Elliptic curve crypto — ECDH, ECDSA, Ed25519
+        - Diffie-Hellman key exchange
+        - So — TLS key exchange, VPNs, code signing, PKI
+      right:
+        - AES — Grover’s algorithm halves effective strength, so use AES-256
+        - SHA-256 and SHA-3 — use longer outputs where needed
+        - Password hashes stay as they are
+        - Symmetric crypto mostly needs bigger keys, not replacing
+    - type: table
+      eyebrow: Standards
+      title: NIST post-quantum standards
+      head: [Standard, Based on, Replaces]
+      widths: [3.6, 3.6, 4.93]
+      rows:
+        - ML-KEM (FIPS 203) | Lattices (Kyber) | Key exchange — ECDH and RSA key transport
+        - ML-DSA (FIPS 204) | Lattices (Dilithium) | General-purpose signatures
+        - SLH-DSA (FIPS 205) | Hash-based (SPHINCS+) | Conservative backup signature scheme
+        - FN-DSA (draft) | Lattices (Falcon) | Compact signatures
+        - HQC (selected 2025) | Codes | Backup KEM with different math
+    - type: steps
+      eyebrow: Migration
+      title: A practical PQC migration roadmap
+      steps:
+        - Inventory | Find every place RSA and ECC are used — TLS, VPN, code signing, PKI, HSMs
+        - Prioritise | Long-lived sensitive data and long-lived systems first
+        - Hybrid | Deploy classical plus PQC key exchange (X25519MLKEM768)
+        - Crypto-agility | Make algorithms configurable, not hard-coded
+        - Signatures | Plan PKI and firmware signing moves to ML-DSA
+  labs:
+    - title: Check what your OpenSSL supports
+      goal: OpenSSL 3.5 and later include ML-KEM and ML-DSA natively.
+      code: |
+        openssl version
+        openssl list -kem-algorithms | grep -i ml-kem
+        openssl list -signature-algorithms | grep -i -E "ml-dsa|slh-dsa"
+        # No support locally? Use a container
+        docker run --rm -it openquantumsafe/curl openssl version
+    - title: Generate post-quantum keys and signatures
+      goal: Same workflow as Day 32, new algorithm.
+      code: |
+        openssl genpkey -algorithm ML-DSA-65 -out pq.key
+        openssl pkey -in pq.key -pubout -out pq.pub
+        echo "firmware v2.1" > fw.bin
+        openssl pkeyutl -sign -rawin -inkey pq.key -in fw.bin -out fw.sig
+        openssl pkeyutl -verify -rawin -pubin -inkey pq.pub -in fw.bin -sigfile fw.sig
+        ls -l pq.pub fw.sig
+    - title: See hybrid PQC in real TLS
+      goal: Many large sites already negotiate a hybrid post-quantum group.
+      code: |
+        openssl s_client -connect cloudflare.com:443 -groups X25519MLKEM768 < /dev/null 2>/dev/null | grep -i -E "group|Protocol"
+        # Start a crypto inventory — which TLS versions and key types do your hosts use?
+        for h in github.com example.com; do echo "== $h"; echo | openssl s_client -connect $h:443 2>/dev/null | openssl x509 -noout -text | grep "Public Key Algorithm"; done
+  do:
+    - Start a cryptographic inventory now
+    - Prefer hybrid key exchange where supported
+    - Move to AES-256 for long-term data
+    - Ask vendors for their PQC roadmap
+  avoid:
+    - Waiting for a quantum computer to appear first
+    - Hard-coding algorithms in applications
+    - Rolling your own PQC implementations
+    - Ignoring long-lived devices like IoT and smart meters
+  cheat:
+    - openssl list -kem-algorithms ~~ Supported key encapsulation methods
+    - openssl genpkey -algorithm ML-DSA-65 ~~ Post-quantum signing key
+    - openssl s_client -groups X25519MLKEM768 ~~ Test hybrid PQC key exchange
+    - openssl x509 -noout -text | grep "Public Key" ~~ Key algorithm of a certificate
+  quiz:
+    - What is harvest now, decrypt later? | Capturing encrypted traffic today to decrypt it once quantum computers can break the key exchange.
+    - Which NIST standard replaces ECDH-style key exchange? | ML-KEM (FIPS 203).
+    - Does a quantum computer break AES-256? | No — Grover’s algorithm weakens it, but AES-256 is considered quantum-resistant.
+  challenge: Build a mini crypto inventory for five systems you use — TLS version, key exchange, certificate key type and an upgrade recommendation.
+  deliver: A crypto-inventory table in days/day-034.
+
+- day: 35
+  title: Zero Trust Architecture
+  hook: Never trust, always verify. Zero Trust replaces the castle-and-moat model with identity, device health and least privilege on every request — and it’s how modern access works.
+  level: Intermediate
+  time: 75 min
+  lab: Tailscale or Cloudflare Access free tier (optional)
+  goals:
+    - Explain why perimeter security fails in a cloud and remote world
+    - Describe the core principles from NIST SP 800-207
+    - Name the components — policy engine, policy enforcement point, signals
+    - Compare VPN and Zero Trust Network Access (ZTNA)
+    - Plan a phased Zero Trust rollout
+  why:
+    - The perimeter is gone | Users, apps and data live in SaaS, cloud and homes — there’s no single inside.
+    - Limits lateral movement | Per-app access means one stolen laptop doesn’t expose the whole network.
+    - Required in many sectors | Governments and regulators increasingly require Zero Trust strategies.
+  concepts:
+    - type: cards
+      eyebrow: Principles
+      title: Core Zero Trust principles
+      cards:
+        - Verify explicitly | Authenticate and authorise every request using all available signals.
+        - Least privilege | Just-in-time and just-enough access to specific resources.
+        - Assume breach | Design as if attackers are already inside — segment and monitor.
+        - Device trust | Only managed, healthy devices get access.
+        - Continuous evaluation | Re-check risk during sessions, not just at login.
+        - Everything logged | Every decision becomes evidence and a detection signal.
+    - type: steps
+      eyebrow: Architecture
+      title: How a Zero Trust access decision works
+      steps:
+        - Request | User asks to open an app
+        - Signals | Identity, MFA, device posture, location, risk score
+        - Policy engine | Decides allow, deny or step-up
+        - Enforcement point | Proxy or agent opens a session to that one app only
+        - Monitor | Session is logged and re-evaluated continuously
+    - type: compare
+      eyebrow: Access models
+      title: VPN versus ZTNA
+      labels: [Traditional VPN, ZTNA]
+      left:
+        - Connects the device to a network
+        - Broad access once connected
+        - Internet-exposed appliance to patch and defend
+        - Trust decided once at login
+      right:
+        - Connects a user to one application
+        - Apps are invisible until access is granted
+        - Usually cloud-delivered, outbound-only connectors
+        - Trust re-evaluated continuously
+    - type: points
+      eyebrow: Rollout
+      title: A realistic Zero Trust journey
+      points:
+        - Start with strong identity — SSO plus phishing-resistant MFA everywhere
+        - Inventory devices and enforce device health checks
+        - Move the most sensitive apps behind ZTNA first
+        - Segment networks and workloads; remove standing admin rights
+        - Centralise logs and automate responses to risky signals
+      key: Zero Trust is a strategy, not a product. No single vendor delivers it — it is built step by step from identity, device, network, app and data controls.
+  labs:
+    - title: Build a mini ZTNA with Tailscale ACLs
+      goal: Free tier — install on two lab VMs and allow only one port between them.
+      code: |
+        curl -fsSL https://tailscale.com/install.sh | sh
+        sudo tailscale up
+        tailscale status
+        # In the admin console ACL file, allow only SSH to tagged servers
+        | {"acls": [{"action": "accept", "src": ["group:soc"], "dst": ["tag:lab:22"]}]}
+    - title: Test least-privilege access
+      goal: Allowed port works; everything else is invisible.
+      code: |
+        tailscale ip -4
+        nc -vz 100.x.y.z 22
+        nc -vz -w 3 100.x.y.z 80
+        > connection timed out
+        tailscale status --json | jq '.Peer[] | {HostName, Online}'
+  do:
+    - Start with identity and MFA
+    - Treat every network as hostile
+    - Remove standing admin access
+    - Log and review access decisions
+  avoid:
+    - Buying a Zero Trust product and calling it done
+    - Allowing unmanaged devices to reach sensitive apps
+    - Broad network-level access for contractors
+    - Rolling out everything at once
+  cheat:
+    - tailscale status ~~ Connected peers and their IPs
+    - tailscale ping HOST ~~ Test the overlay path
+    - NIST SP 800-207 ~~ The reference Zero Trust architecture
+    - CISA Zero Trust Maturity Model ~~ Five pillars for planning a rollout
+  quiz:
+    - What does assume breach mean in practice? | Designing segmentation, monitoring and least privilege as if attackers are already inside.
+    - How does ZTNA differ from a VPN? | ZTNA grants access to specific applications after continuous checks; a VPN grants network access.
+    - What are common Zero Trust signals? | User identity, MFA strength, device health, location and behaviour risk.
+  challenge: Design a Zero Trust access plan for a company with 50 remote staff, a payroll app, a Git server and a database.
+  deliver: An access policy table (who, device, app, conditions) in days/day-035.

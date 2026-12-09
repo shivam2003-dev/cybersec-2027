@@ -1,0 +1,461 @@
+- day: 36
+  title: Security Frameworks — NIST CSF 2.0, ISO 27001 and CIS Controls
+  hook: Frameworks turn security from a pile of tools into a programme leadership can measure. Learn the big three and how to use them in real work.
+  level: Beginner–Intermediate
+  time: 75 min
+  lab: Spreadsheet and the CIS Controls list
+  goals:
+    - Explain the six functions of NIST CSF 2.0
+    - Describe ISO/IEC 27001 — the ISMS and Annex A controls
+    - Use the CIS Critical Security Controls and implementation groups
+    - Map one technical control to all three frameworks
+    - Run a quick gap assessment against CIS IG1
+  why:
+    - The language of audits | Customers, regulators and boards ask which framework you follow.
+    - Prioritisation | Frameworks tell you what to fix first instead of chasing headlines.
+    - Career advantage | Engineers who can map their work to frameworks move into lead and architect roles faster.
+  concepts:
+    - type: steps
+      eyebrow: NIST CSF 2.0
+      title: The six functions of NIST CSF 2.0
+      steps:
+        - Govern | Strategy, roles, policy and supply-chain risk — new in 2.0
+        - Identify | Know your assets, data and risks
+        - Protect | Access control, training, data security, hardening
+        - Detect | Monitoring and anomaly detection
+        - Respond | Incident management and communication
+        - Recover | Restore operations and improve
+    - type: compare
+      eyebrow: ISO 27001
+      title: ISO/IEC 27001 in a nutshell
+      labels: [Management system (clauses 4–10), Annex A controls (2022)]
+      left:
+        - Context, scope and leadership commitment
+        - Risk assessment and treatment plan
+        - Statement of Applicability
+        - Internal audits and continual improvement
+      right:
+        - 93 controls in four themes
+        - Organisational, people, physical, technological
+        - New controls such as threat intelligence and cloud security
+        - Certifiable by an accredited auditor
+    - type: table
+      eyebrow: CIS Controls v8.1
+      title: The first CIS Controls — where to start
+      head: [Control, Focus]
+      widths: [3.2, 8.93]
+      rows:
+        - 1 — Enterprise assets | Inventory every device
+        - 2 — Software assets | Inventory and allow-list software
+        - 3 — Data protection | Classify and protect data
+        - 4 — Secure configuration | Harden systems with benchmarks
+        - 5 — Account management | Lifecycle of user and service accounts
+        - 6 — Access control | MFA and least privilege
+        - 7 — Vulnerability management | Continuous scanning and patching
+        - 8 — Audit log management | Collect, keep and review logs
+  labs:
+    - title: Mini asset inventory — CIS Control 1
+      goal: You can’t protect what you don’t know about. Discover your lab network.
+      code: |
+        sudo nmap -sn 10.10.10.0/24 -oG - | awk '/Up$/{print $2}' > assets.txt
+        for ip in $(cat assets.txt); do echo "$ip,$(dig -x $ip +short),$(sudo nmap -O --osscan-guess $ip | grep -m1 'Running' | cut -d: -f2)"; done > inventory.csv
+        cat inventory.csv
+    - title: Software inventory — CIS Control 2
+      goal: List installed software on Linux and Windows.
+      code: |
+        dpkg-query -W -f='${Package},${Version}\n' | head
+        # Windows (PowerShell):
+        # Get-Package | Select-Object Name, Version
+        # winget list
+  do:
+    - Pick one framework as the backbone and map the others to it
+    - Start with CIS IG1 for small teams
+    - Tie every project to a framework control
+    - Measure maturity over time
+  avoid:
+    - Treating compliance as security
+    - Buying tools before knowing which controls you lack
+    - Copying another company’s policies word for word
+    - Doing a gap assessment once and forgetting it
+  cheat:
+    - NIST CSF 2.0 ~~ Govern, Identify, Protect, Detect, Respond, Recover
+    - ISO/IEC 27001:2022 ~~ Certifiable ISMS with 93 Annex A controls
+    - CIS Controls v8.1 ~~ 18 prioritised controls, IG1 to IG3
+    - nmap -sn NET -oG - ~~ Quick asset discovery
+    - dpkg-query -W ~~ Installed packages on Debian and Ubuntu
+  quiz:
+    - Which function did NIST CSF 2.0 add? | Govern.
+    - What is a Statement of Applicability? | The ISO 27001 document listing which Annex A controls apply, why, and their status.
+    - What is CIS Implementation Group 1? | Essential cyber hygiene — the minimum set of safeguards every organisation should have.
+  challenge: Do a CIS IG1 gap assessment of your home lab or a small business you know — score each of the first 8 controls.
+  deliver: A gap-assessment table with scores and top 3 fixes in days/day-036.
+
+- day: 37
+  title: GRC, Compliance and Privacy Laws
+  hook: Governance, risk and compliance is where security meets the boardroom and the law. Learn the policies, audits and privacy rules — including India’s DPDP Act — that shape every security programme.
+  level: Beginner
+  time: 60 min
+  lab: Document templates
+  goals:
+    - Explain governance, risk management and compliance and how they connect
+    - Describe the policy hierarchy — policy, standard, procedure, guideline
+    - Know the major laws and standards — GDPR, DPDP Act, PCI DSS, SOC 2, HIPAA
+    - Explain risk treatment — mitigate, transfer, avoid, accept
+    - Understand what auditors look for in evidence
+  why:
+    - Fines are real | GDPR fines reach 4% of global turnover; India’s DPDP Act allows penalties up to ₹250 crore.
+    - Deals depend on it | Enterprise customers demand SOC 2 or ISO 27001 before signing.
+    - A real career path | GRC analysts and auditors are in demand and need less hands-on hacking.
+  concepts:
+    - type: steps
+      eyebrow: Documents
+      title: The policy hierarchy
+      steps:
+        - Policy | High-level intent from leadership — what and why
+        - Standard | Mandatory specifics — e.g. MFA for all admins
+        - Procedure | Step-by-step how-to for a task
+        - Guideline | Recommended, not mandatory, good practice
+    - type: table
+      eyebrow: Laws and standards
+      title: Regulations you’ll meet
+      head: [Name, Scope, Key points]
+      widths: [2.6, 3.6, 5.93]
+      rows:
+        - GDPR (EU) | Personal data of people in the EU | Lawful basis, 72-hour breach notice, data subject rights
+        - DPDP Act 2023 (India) | Digital personal data in India | Consent, data principal rights, Data Protection Board, breach reporting
+        - CERT-In directions | Indian organisations | Report incidents within 6 hours, keep logs for 180 days
+        - PCI DSS 4.0 | Card payment data | Segmentation, encryption, MFA, regular testing
+        - SOC 2 | Service providers (US-led) | Trust criteria — security, availability, confidentiality
+        - HIPAA (US) | Health information | Safeguards for patient data
+    - type: cards
+      eyebrow: Risk treatment
+      title: Four ways to treat a risk
+      cards:
+        - Mitigate | Add controls to reduce likelihood or impact — patching, MFA.
+        - Transfer | Shift financial impact — cyber insurance, outsourcing.
+        - Avoid | Stop the risky activity — retire the legacy app.
+        - Accept | Document and live with it — signed by the risk owner.
+    - type: points
+      eyebrow: Audits
+      title: What auditors actually want to see
+      points:
+        - A written policy that matches what you really do
+        - Evidence — screenshots, logs, tickets and reports with dates
+        - Proof the control ran consistently across the audit period
+        - Exceptions tracked with owners and expiry dates
+        - Access reviews, training records and incident records
+      key: If it isn’t documented, it didn’t happen. Automating evidence collection saves weeks of audit pain.
+  labs:
+    - title: Collect audit evidence automatically
+      goal: Script evidence for an access review — who has admin and when they last logged in.
+      code: |
+        DATE=$(date +%F)
+        getent group sudo > evidence/sudo-members-$DATE.txt
+        lastlog | grep -v "Never" > evidence/last-logins-$DATE.txt
+        sudo grep -E "^PasswordAuthentication|^PermitRootLogin" /etc/ssh/sshd_config > evidence/ssh-config-$DATE.txt
+        sha256sum evidence/*-$DATE.txt > evidence/manifest-$DATE.sha256
+    - title: Write a one-page policy
+      goal: Use this skeleton for an Acceptable Use or Password policy.
+      shell: none
+      code: |
+        | 1. Purpose — why this policy exists
+        | 2. Scope — who and what it covers
+        | 3. Policy statements — the rules (MFA required, minimum length 14)
+        | 4. Roles and responsibilities
+        | 5. Exceptions — how to request one, who approves
+        | 6. Enforcement and review date
+  do:
+    - Keep policies short and true to reality
+    - Track exceptions with owners and expiry dates
+    - Automate evidence collection
+    - Know which laws apply to your data
+  avoid:
+    - Copy-paste policies nobody follows
+    - Accepting risks without an accountable owner
+    - Collecting personal data you don’t need
+    - Treating an audit pass as proof of security
+  cheat:
+    - Risk treatment ~~ Mitigate, transfer, avoid, accept
+    - GDPR breach notice ~~ 72 hours to the regulator
+    - CERT-In ~~ 6-hour incident reporting in India
+    - getent group sudo ~~ Evidence of admin group members
+    - lastlog ~~ Last login per user
+  quiz:
+    - What is the difference between a policy and a procedure? | A policy states what must happen and why; a procedure gives step-by-step instructions.
+    - Name the four risk treatment options. | Mitigate, transfer, avoid and accept.
+    - Within how many hours must many cyber incidents be reported to CERT-In? | 6 hours.
+  challenge: Write a one-page password and MFA policy for a 50-person startup, including scope, rules, exceptions and review date.
+  deliver: The policy as a Markdown file in days/day-037.
+
+- day: 38
+  title: Threat Modeling with STRIDE
+  hook: The cheapest bug to fix is the one you design out. Threat modeling asks what could go wrong before you build — and STRIDE gives you a checklist that works.
+  level: Intermediate
+  time: 90 min
+  lab: Draw.io or OWASP Threat Dragon
+  goals:
+    - Explain the four questions of threat modeling
+    - Draw a data flow diagram with trust boundaries
+    - Apply STRIDE to each element of a system
+    - Rate and prioritise threats
+    - Turn threats into concrete security requirements
+  why:
+    - Shift left | Fixing a design flaw costs far less than fixing it after release or a breach.
+    - AppSec interviews | Threat model this login system is a classic interview exercise.
+    - Works for anything | Apps, cloud architectures, AI agents and even business processes.
+  concepts:
+    - type: steps
+      eyebrow: The method
+      title: Four questions of threat modeling
+      steps:
+        - What are we building? | Draw the system — a data flow diagram
+        - What can go wrong? | Apply STRIDE to each element and flow
+        - What will we do about it? | Mitigate, accept or redesign
+        - Did we do a good job? | Review, test and update the model
+    - type: table
+      eyebrow: STRIDE
+      title: STRIDE threats and the property they break
+      head: [Threat, Breaks, Example, Mitigation]
+      widths: [2.4, 2.4, 3.9, 3.43]
+      rows:
+        - Spoofing | Authentication | Stolen session token | MFA, strong session handling
+        - Tampering | Integrity | Changed price in a request | Server-side validation, signing
+        - Repudiation | Non-repudiation | User denies a transfer | Audit logs, signatures
+        - Information disclosure | Confidentiality | API returns other users’ data | Authorization checks, encryption
+        - Denial of service | Availability | Flood of login requests | Rate limiting, autoscaling
+        - Elevation of privilege | Authorization | User calls admin API | Role checks on every endpoint
+    - type: cards
+      eyebrow: Diagram elements
+      title: Building a data flow diagram
+      cards:
+        - External entity | Users and third-party systems outside your control.
+        - Process | Code that handles data — API, web app, worker.
+        - Data store | Databases, buckets, queues and caches.
+        - Data flow | Arrows showing data moving between elements.
+        - Trust boundary | Where trust level changes — internet to DMZ, app to database.
+        - Focus | Most threats sit where data crosses a trust boundary.
+  labs:
+    - title: Install OWASP Threat Dragon
+      goal: Free, open-source threat modeling tool — runs in Docker.
+      code: |
+        docker run -d --name threat-dragon -p 127.0.0.1:8081:3000 owasp/threat-dragon:stable
+        # Open http://127.0.0.1:8081 and create a new STRIDE model
+        docker logs threat-dragon | tail -3
+    - title: Threat model a login API
+      goal: Fill in this table for a mobile app → API → database login flow.
+      shell: none
+      code: |
+        | Element            STRIDE   Threat                              Mitigation
+        | Mobile → API flow  S        Credential stuffing                 Rate limit, MFA, breach checks
+        | Mobile → API flow  I        Token sniffed on public Wi-Fi       TLS 1.3, certificate pinning
+        | API process        E        Missing role check on /admin        Central authorization middleware
+        | API → DB flow      T        SQL injection changes data          Parameterised queries
+        | Auth logs store    R        Attacker deletes evidence           Ship logs to append-only storage
+  do:
+    - Threat model early, then update with each big change
+    - Focus on trust boundaries
+    - Turn every threat into a ticket or a documented acceptance
+    - Include developers and product owners
+  avoid:
+    - Huge models nobody maintains
+    - Treating threat modeling as a one-off audit
+    - Listing threats without mitigations
+    - Modeling only the happy path
+  cheat:
+    - STRIDE ~~ Spoofing, Tampering, Repudiation, Info disclosure, DoS, Elevation
+    - DFD ~~ Entities, processes, stores, flows, trust boundaries
+    - OWASP Threat Dragon ~~ Free threat modeling tool
+    - Microsoft Threat Modeling Tool ~~ Windows tool with STRIDE templates
+    - LINDDUN ~~ Privacy-focused alternative to STRIDE
+  quiz:
+    - Which STRIDE threat does a missing audit log enable? | Repudiation — users can deny actions with no evidence.
+    - Where do most threats in a data flow diagram appear? | Where data crosses a trust boundary.
+    - What is the output of a good threat model? | Prioritised threats with mitigations turned into security requirements or tickets.
+  challenge: Threat model a UPI-style payment app — user, app, API, payment gateway and database — and list at least 10 STRIDE threats.
+  deliver: Your diagram and threat table in days/day-038.
+
+- day: 39
+  title: MITRE ATT&CK, Kill Chain and Diamond Model
+  hook: Attackers follow patterns. These three models give defenders a shared map of how attacks unfold — and a way to measure whether you can detect them.
+  level: Intermediate
+  time: 75 min
+  lab: ATT&CK Navigator in the browser
+  goals:
+    - Walk through the seven stages of the Lockheed Martin Cyber Kill Chain
+    - Navigate MITRE ATT&CK tactics, techniques and sub-techniques
+    - Map a real attack report to ATT&CK technique IDs
+    - Use the Diamond Model to describe an intrusion
+    - Build a detection coverage heat map in ATT&CK Navigator
+  why:
+    - Industry standard | Threat reports, EDR alerts and SIEM rules all reference ATT&CK IDs like T1059.
+    - Measure coverage | ATT&CK shows which techniques you can detect — and your blind spots.
+    - Better communication | Red, blue and leadership use the same vocabulary.
+  concepts:
+    - type: steps
+      eyebrow: Cyber Kill Chain
+      title: The seven stages of the Kill Chain
+      steps:
+        - Recon | Research the target
+        - Weaponize | Build the payload
+        - Deliver | Email, web, USB
+        - Exploit | Trigger the vulnerability
+        - Install | Establish persistence
+        - C2 and actions | Control the host, then steal, encrypt or destroy data
+    - type: table
+      eyebrow: ATT&CK
+      title: MITRE ATT&CK enterprise tactics
+      head: [Tactic, Attacker goal, Example technique]
+      widths: [3.0, 4.1, 5.03]
+      rows:
+        - Initial Access | Get in | T1566 Phishing
+        - Execution | Run code | T1059 Command and Scripting Interpreter
+        - Persistence | Stay in | T1547 Boot or Logon Autostart
+        - Privilege Escalation | Get higher rights | T1068 Exploitation for Privilege Escalation
+        - Defense Evasion | Avoid detection | T1070 Indicator Removal
+        - Credential Access | Steal credentials | T1003 OS Credential Dumping
+        - Lateral Movement | Move to other systems | T1021 Remote Services
+        - Exfiltration / Impact | Steal or destroy | T1486 Data Encrypted for Impact
+    - type: cards
+      eyebrow: Diamond Model
+      title: The Diamond Model of intrusion analysis
+      cards:
+        - Adversary | Who is behind it — a group, insider or criminal service.
+        - Capability | Tools and techniques — malware, exploits, TTPs.
+        - Infrastructure | IPs, domains and servers used.
+        - Victim | The target organisation, person or asset.
+        - Pivoting | Knowing one corner helps find the others.
+        - Use it | Cluster incidents and track threat actors over time.
+  labs:
+    - title: Map an attack chain to ATT&CK
+      goal: Read the scenario and label each step with a technique ID.
+      shell: none
+      code: |
+        | 1. Email with a malicious OneNote attachment        → T1566.001 Spearphishing Attachment
+        | 2. User opens it, script launches PowerShell        → T1059.001 PowerShell
+        | 3. Run key added for persistence                    → T1547.001 Registry Run Keys
+        | 4. LSASS memory dumped                              → T1003.001 LSASS Memory
+        | 5. RDP to the file server                           → T1021.001 Remote Desktop Protocol
+        | 6. Files encrypted, shadow copies deleted           → T1486 and T1490
+    - title: Build a coverage map with ATT&CK Navigator
+      goal: Score which techniques your lab can detect today.
+      code: |
+        # Run Navigator locally, or use mitre-attack.github.io/attack-navigator
+        git clone https://github.com/mitre-attack/attack-navigator.git
+        cd attack-navigator/nav-app && npm install && npx ng serve
+        # Download ATT&CK data as JSON for scripting
+        curl -sL https://raw.githubusercontent.com/mitre/cti/master/enterprise-attack/enterprise-attack.json | jq '[.objects[] | select(.type=="attack-pattern")] | length'
+  do:
+    - Tag every detection rule with an ATT&CK ID
+    - Prioritise techniques used by groups targeting your sector
+    - Use the Diamond Model to link related incidents
+    - Revisit coverage after each incident
+  avoid:
+    - Trying to cover every technique equally
+    - Treating a green heat map as perfect security
+    - Mapping alerts to tactics with no evidence
+    - Ignoring pre-attack recon activity
+  cheat:
+    - attack.mitre.org ~~ The ATT&CK knowledge base
+    - ATT&CK Navigator ~~ Build coverage and threat heat maps
+    - T1059 ~~ Command and Scripting Interpreter
+    - T1566 ~~ Phishing
+    - T1486 ~~ Data Encrypted for Impact (ransomware)
+  quiz:
+    - What is the difference between a tactic and a technique in ATT&CK? | A tactic is the attacker’s goal (the why); a technique is how they achieve it.
+    - Name the four corners of the Diamond Model. | Adversary, capability, infrastructure and victim.
+    - Which ATT&CK technique covers ransomware encryption? | T1486 — Data Encrypted for Impact.
+  challenge: Pick a public incident report (CISA advisory or The DFIR Report) and map every step to ATT&CK in a Navigator layer.
+  deliver: The exported Navigator layer JSON and a short summary in days/day-039.
+
+- day: 40
+  title: Social Engineering, Phishing and Deepfakes
+  hook: The easiest way in is still a person. In 2027, phishing is AI-written, voices are cloned and video calls can be faked. Learn how it works and how to defend people.
+  level: Beginner
+  time: 75 min
+  lab: Email header analysis on Linux
+  goals:
+    - Recognise phishing, spear phishing, smishing, vishing and quishing
+    - Explain the psychological levers attackers use
+    - Analyse email headers and links safely
+    - Understand deepfake voice and video fraud and how to counter it
+    - Design a security awareness and reporting process
+  why:
+    - Top initial access vector | Phishing and stolen credentials remain the leading ways attackers get in.
+    - AI made it better | Large language models remove spelling mistakes; voice cloning needs only seconds of audio.
+    - Real losses | Deepfake video-call fraud has already cost companies tens of millions in single incidents.
+  concepts:
+    - type: cards
+      eyebrow: Attack types
+      title: The social engineering family
+      cards:
+        - Phishing | Mass emails with malicious links or attachments.
+        - Spear phishing and whaling | Targeted at a person or an executive, using researched details.
+        - Smishing and vishing | SMS and voice-call scams — fake bank or courier messages.
+        - Quishing | QR codes that lead to credential-harvesting pages.
+        - Business email compromise | Fake CEO or vendor emails requesting payments.
+        - Deepfakes | Cloned voices and faces used on calls to authorise transfers.
+    - type: cards
+      eyebrow: Psychology
+      title: The levers attackers pull
+      cards:
+        - Urgency | Your account will be locked in one hour.
+        - Authority | A message that appears to come from the CEO or police.
+        - Fear | Legal action or unpaid tax notices.
+        - Curiosity and reward | Salary revisions, refunds, prizes.
+        - Familiarity | Spoofed colleagues and compromised real accounts.
+        - Helpfulness | Asking IT or the help desk for a favour.
+    - type: compare
+      eyebrow: Defense
+      title: Technical and human defenses
+      labels: [Technical, Human and process]
+      left:
+        - SPF, DKIM and DMARC enforcement (Day 95)
+        - Link rewriting and attachment sandboxing
+        - Phishing-resistant MFA so stolen passwords fail
+        - Banners on external emails
+      right:
+        - Easy one-click reporting and fast feedback
+        - Call-back verification for payment changes
+        - Code words for voice and video requests
+        - Realistic training — no blame for reporting
+  labs:
+    - title: Analyse email headers
+      goal: Save a suspicious email as .eml and read the trail it left.
+      code: |
+        grep -iE "^(From|Return-Path|Reply-To|Received|Authentication-Results|Message-ID):" suspicious.eml
+        # SPF, DKIM and DMARC verdicts
+        grep -i "Authentication-Results" -A3 suspicious.eml
+        # Extract every URL without clicking
+        grep -oiE "https?://[^\"' >]+" suspicious.eml | sort -u
+    - title: Inspect links and attachments safely
+      goal: Never open suspicious content on your own machine.
+      code: |
+        # Expand a short link without visiting it in a browser
+        curl -sI https://bit.ly/example | grep -i location
+        # Hash an attachment and look it up on VirusTotal
+        sha256sum invoice.pdf.html
+        # Decode a QR code image from a quishing email
+        sudo apt install -y zbar-tools && zbarimg qr.png
+        # Submit URLs to urlscan.io for a safe screenshot
+  do:
+    - Make reporting phishing one click and blame-free
+    - Verify payment and bank-detail changes by phone
+    - Agree code words for urgent requests
+    - Use phishing-resistant MFA
+  avoid:
+    - Clicking links to check if they are malicious
+    - Punishing people who fall for simulations
+    - Trusting caller ID or a familiar voice alone
+    - Training once a year and calling it done
+  cheat:
+    - grep -i "^Received:" FILE.eml ~~ Trace the delivery path
+    - grep -i Authentication-Results FILE.eml ~~ SPF, DKIM and DMARC results
+    - curl -sI SHORTLINK | grep -i location ~~ Expand a short URL safely
+    - zbarimg FILE.png ~~ Decode a QR code
+    - urlscan.io / VirusTotal ~~ Safe URL and file reputation checks
+  quiz:
+    - What is quishing? | Phishing that uses QR codes to send victims to malicious sites.
+    - Which header shows SPF and DKIM results? | Authentication-Results.
+    - How should a company verify an urgent payment request on a video call? | Call back on a known number or use an agreed code word before acting.
+  challenge: Collect three real phishing emails from your spam folder and write an analysis for each — sender, headers, lures, URLs and verdict.
+  deliver: Sanitised analyses in days/day-040. Phase 3 complete!

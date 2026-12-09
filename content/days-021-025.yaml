@@ -1,0 +1,547 @@
+- day: 21
+  title: HTTP, HTTPS and TLS
+  hook: The web runs on HTTP, and nearly every modern attack crosses it. Today you learn requests, responses, headers, cookies — and how TLS keeps them private.
+  level: Beginner–Intermediate
+  time: 90 min
+  lab: Linux VM with curl and openssl
+  goals:
+    - Read an HTTP request and response line by line
+    - Know the HTTP methods and status code families
+    - Explain cookies, sessions and the security headers that protect them
+    - Describe the TLS 1.3 handshake and what certificates prove
+    - Inspect real HTTPS connections with curl and openssl
+  why:
+    - Web apps are the front door | Web application attacks are one of the most common breach paths.
+    - Headers are cheap defense | A few response headers stop whole classes of attacks like clickjacking and XSS.
+    - TLS mistakes are everywhere | Expired certificates, weak versions and missing HSTS still show up in every pentest.
+  concepts:
+    - type: compare
+      eyebrow: Request and response
+      title: Anatomy of an HTTP exchange
+      labels: [Request, Response]
+      left:
+        - "Request line — GET /login HTTP/1.1"
+        - "Host header — which site on the server"
+        - "Headers — User-Agent, Cookie, Authorization"
+        - Optional body — form data or JSON for POST and PUT
+      right:
+        - "Status line — HTTP/1.1 200 OK"
+        - "Headers — Set-Cookie, Content-Type, security headers"
+        - Body — HTML, JSON, images
+        - HTTP/2 and HTTP/3 send the same meaning in binary frames
+    - type: table
+      eyebrow: Status codes
+      title: Status codes that tell a story
+      head: [Code, Meaning, What it can reveal]
+      widths: [1.6, 4.2, 6.33]
+      monoFirst: true
+      rows:
+        - 200 | OK | Success — or a login page that accepted bad input
+        - 301 / 302 | Redirect | Open redirects used in phishing
+        - 401 / 403 | Unauthenticated / Forbidden | Spikes mean brute force or forced browsing
+        - 404 | Not found | Mass 404s from one IP mean directory scanning
+        - 429 | Too many requests | Rate limiting is working
+        - 500 | Server error | Input broke something — possible injection
+    - type: cards
+      eyebrow: Security headers
+      title: Headers every site should send
+      cards:
+        - Strict-Transport-Security | HSTS forces browsers to use HTTPS only, stopping SSL stripping.
+        - Content-Security-Policy | Limits where scripts load from — the strongest XSS defense.
+        - X-Frame-Options or frame-ancestors | Stops clickjacking by blocking framing.
+        - Cookie flags | Secure, HttpOnly and SameSite protect session cookies.
+        - X-Content-Type-Options | nosniff stops MIME-type confusion attacks.
+        - Referrer-Policy | Stops URLs with tokens leaking to other sites.
+    - type: steps
+      eyebrow: TLS 1.3
+      title: The TLS 1.3 handshake, simplified
+      steps:
+        - ClientHello | Supported ciphers and a key share
+        - ServerHello | Chosen cipher and the server’s key share
+        - Certificate | Server proves its identity with a signed certificate
+        - Finished | Both sides derive the same keys — one round trip
+        - Encrypted data | HTTP flows inside the encrypted tunnel
+  labs:
+    - title: Read raw HTTP with curl
+      goal: -v shows the full request and response headers.
+      code: |
+        curl -v http://example.com 2>&1 | grep -E '^[<>]'
+        # Only response headers
+        curl -sI https://github.com
+        # Send a POST with JSON, like an API call
+        curl -s -X POST https://httpbin.org/post -H "Content-Type: application/json" -d '{"user":"analyst"}'
+    - title: Audit security headers
+      goal: Check which protections a site sends — try your own site and a big brand.
+      code: |
+        for h in strict-transport-security content-security-policy x-frame-options x-content-type-options; do
+        | printf "%-28s" $h; curl -sI https://github.com | grep -i "^$h" > /dev/null && echo yes || echo MISSING
+        | done
+        # Look at cookie flags
+        curl -sI https://github.com | grep -i set-cookie
+    - title: Inspect TLS with openssl
+      goal: See the protocol version, cipher and certificate chain.
+      code: |
+        openssl s_client -connect example.com:443 -servername example.com < /dev/null 2>/dev/null | grep -E "Protocol|Cipher"
+        # Certificate subject, issuer and expiry date
+        echo | openssl s_client -connect example.com:443 2>/dev/null | openssl x509 -noout -subject -issuer -dates
+        # Is old TLS 1.1 refused? (it should be)
+        openssl s_client -connect example.com:443 -tls1_1 < /dev/null
+  do:
+    - Redirect all HTTP to HTTPS and enable HSTS
+    - Set Secure, HttpOnly and SameSite on session cookies
+    - Allow only TLS 1.2 and 1.3
+    - Monitor certificate expiry
+  avoid:
+    - Putting secrets or tokens in URLs
+    - Mixed content — HTTP resources on HTTPS pages
+    - Self-signed certificates in production
+    - Verbose server banners and stack traces
+  cheat:
+    - curl -v URL ~~ Full request and response headers
+    - curl -sI URL ~~ Response headers only
+    - curl -X POST -d DATA URL ~~ Send a POST request
+    - openssl s_client -connect HOST:443 ~~ Open a TLS connection
+    - openssl x509 -noout -dates ~~ Certificate validity dates
+    - nmap --script ssl-enum-ciphers -p 443 HOST ~~ List supported TLS ciphers
+  quiz:
+    - Which header forces browsers to always use HTTPS for a site? | Strict-Transport-Security (HSTS).
+    - What does the HttpOnly cookie flag prevent? | JavaScript reading the cookie, which limits session theft via XSS.
+    - What does a TLS certificate prove? | That a trusted certificate authority verified the server controls that domain name.
+  challenge: Grade three websites on security headers, cookie flags and TLS version, and write a fix list for the weakest one.
+  deliver: A comparison table in days/day-021/headers.md.
+
+- day: 22
+  title: Network Devices, VLANs, DMZ and Segmentation
+  hook: Flat networks let one infected laptop reach everything. Segmentation is how you make attackers work for every step — and how ransomware gets contained.
+  level: Beginner–Intermediate
+  time: 75 min
+  lab: Diagramming plus Linux VM
+  goals:
+    - Explain the roles of switches, routers, firewalls and proxies
+    - Describe VLANs and how 802.1Q tagging works
+    - Design a DMZ for internet-facing services
+    - Apply segmentation and micro-segmentation principles
+    - Recognise attacks on network infrastructure
+  why:
+    - Ransomware spreads sideways | Lateral movement across flat networks turns one infection into a company-wide outage.
+    - Compliance demands it | PCI DSS and OT security standards expect segmented networks.
+    - Cloud uses the same ideas | VPCs, subnets and security groups are segmentation in software.
+  concepts:
+    - type: cards
+      eyebrow: Devices
+      title: Network devices and their security role
+      cards:
+        - Switch | Connects devices on a LAN; enforces VLANs and port security.
+        - Router | Connects networks; access control lists filter traffic between them.
+        - Firewall | Stateful filtering between zones — the main segmentation enforcer.
+        - Proxy | Makes web requests on behalf of users; logs and filters URLs.
+        - Jump host | A hardened server admins must pass through to reach sensitive systems.
+        - NAC | Network access control — only known, healthy devices get on the network.
+    - type: steps
+      eyebrow: Architecture
+      title: A classic three-zone design
+      steps:
+        - Internet | Untrusted — everything arrives here first
+        - Edge firewall | Allows only required ports inward
+        - DMZ | Public web, mail and VPN servers live here
+        - Internal firewall | DMZ may reach only specific internal services
+        - Internal zones | Users, servers and management separated by VLAN
+    - type: compare
+      eyebrow: VLANs
+      title: VLANs — benefits and pitfalls
+      labels: [Benefits, Pitfalls]
+      left:
+        - Separate users, servers, VoIP, IoT and guests on one switch
+        - Smaller broadcast domains limit ARP and DHCP attacks
+        - Traffic between VLANs must pass a router or firewall
+        - Easy to map to security policy
+      right:
+        - VLAN hopping via switch spoofing or double tagging
+        - Native VLAN left as VLAN 1
+        - Trunk ports enabled on user-facing ports
+        - Routing between VLANs with no filtering at all
+    - type: points
+      eyebrow: Modern segmentation
+      title: From VLANs to micro-segmentation
+      points:
+        - Group assets by sensitivity — crown jewels get the tightest zone
+        - Default deny between zones, then allow only what’s needed
+        - Separate management interfaces onto their own network
+        - Micro-segmentation applies rules per workload — host firewalls, cloud security groups, Kubernetes network policies
+        - Zero Trust takes it further — every request is verified, not just every zone (Day 35)
+      key: Good segmentation turns a breach of one laptop into a contained incident instead of a company-wide crisis.
+  labs:
+    - title: Create a VLAN interface on Linux
+      goal: Linux can tag traffic with 802.1Q just like a switch.
+      code: |
+        sudo modprobe 8021q
+        sudo ip link add link eth0 name eth0.20 type vlan id 20
+        sudo ip addr add 10.20.0.10/24 dev eth0.20
+        sudo ip link set eth0.20 up
+        ip -d link show eth0.20 | grep vlan
+        > vlan protocol 802.1Q id 20
+    - title: Enforce zone rules with nftables
+      goal: Allow the DMZ web server to reach the database on one port only.
+      code: |
+        sudo nft add table inet seg
+        sudo nft add chain inet seg fwd '{ type filter hook forward priority 0; policy drop; }'
+        sudo nft add rule inet seg fwd ct state established,related accept
+        sudo nft add rule inet seg fwd ip saddr 10.10.1.10 ip daddr 10.10.2.20 tcp dport 5432 accept
+        sudo nft list table inet seg
+    - title: Test reachability between zones
+      goal: Prove that the rules do what the diagram says.
+      code: |
+        # From the DMZ host — allowed
+        nc -vz 10.10.2.20 5432
+        # From the DMZ host — should be blocked
+        nc -vz -w 3 10.10.2.20 22
+        # Map what one host can reach
+        nmap -Pn -p 22,445,3389,5432 10.10.2.0/24
+  do:
+    - Default deny between zones
+    - Put management interfaces on their own VLAN
+    - Document every allowed flow and its owner
+    - Test segmentation with real scans
+  avoid:
+    - Flat networks with everything on one subnet
+    - Any-to-any rules between VLANs
+    - Leaving VLAN 1 as the native VLAN
+    - Letting IoT devices share the user network
+  cheat:
+    - ip link add link IF name IF.20 type vlan id 20 ~~ Create a VLAN interface
+    - nft list ruleset ~~ Show all nftables rules
+    - nc -vz -w 3 HOST PORT ~~ Test a single allowed or blocked flow
+    - nmap -Pn -p PORTS NET ~~ Map what you can reach
+    - traceroute HOST ~~ Which zones does traffic cross?
+  quiz:
+    - What is a DMZ? | A network zone for internet-facing servers, separated from both the internet and the internal network by firewalls.
+    - How does VLAN double tagging work? | The attacker adds two 802.1Q tags; the first switch strips one and forwards the frame into the target VLAN.
+    - What is micro-segmentation? | Applying access rules per workload or application rather than per network zone.
+  challenge: Draw a segmented network for a 200-person company with users, servers, guests, IoT, a DMZ and management — list every allowed flow.
+  deliver: Diagram plus a flow table in days/day-022.
+
+- day: 23
+  title: Network Troubleshooting Tools
+  hook: When something breaks, or something looks suspicious, these tools answer the first questions in seconds. Build muscle memory for ping, traceroute, ss, dig, curl and nc.
+  level: Beginner
+  time: 75 min
+  lab: Linux and Windows VMs
+  goals:
+    - Test reachability with ping and path with traceroute and mtr
+    - Find listening ports and live connections with ss and netstat
+    - Test ports and banners with nc and curl
+    - Compare Linux and Windows equivalents
+    - Follow a structured network troubleshooting flow
+  why:
+    - First responder skills | Is the host up? What is it talking to? Every investigation asks these first.
+    - Works without extra tools | These ship with almost every OS — perfect on a locked-down server.
+    - Attackers use them too | Netcat and curl are classic tools for shells and data theft — learn to spot them.
+  concepts:
+    - type: table
+      eyebrow: Toolbox
+      title: Linux and Windows equivalents
+      head: [Task, Linux, Windows]
+      widths: [3.6, 4.3, 4.23]
+      rows:
+        - IP configuration | ip addr | ipconfig /all
+        - Reachability | ping | ping / Test-Connection
+        - Path | traceroute, mtr | tracert, pathping
+        - Ports and connections | ss -tulpn | netstat -ano / Get-NetTCPConnection
+        - Test a port | nc -vz | Test-NetConnection -Port
+        - DNS | dig, resolvectl | nslookup, Resolve-DnsName
+        - HTTP | curl | curl.exe, Invoke-WebRequest
+    - type: steps
+      eyebrow: Method
+      title: A bottom-up network check
+      steps:
+        - Link | Is the interface up with an IP? ip addr
+        - Gateway | Can I ping the default gateway?
+        - DNS | Does the name resolve? dig
+        - Path | Where does it stop? traceroute
+        - Port | Is the service listening and allowed? nc or Test-NetConnection
+    - type: cards
+      eyebrow: Investigation
+      title: Spotting suspicious network activity
+      cards:
+        - Unknown listener | A port you didn’t expect, owned by a process in /tmp — likely a backdoor.
+        - Beaconing | Repeated connections to one external IP at regular intervals.
+        - Odd ports | Outbound traffic on 4444, 1337 or high random ports.
+        - Netcat use | nc -e or a bash /dev/tcp redirect on a server is a reverse shell.
+        - Data volume | A workstation sending gigabytes to an unknown host at night.
+        - Living off the land | curl or certutil downloading files from paste sites.
+  labs:
+    - title: Linux connection triage
+      goal: Who is listening, who is connected, and which process owns each?
+      code: |
+        sudo ss -tulpn
+        sudo ss -tanp state established
+        # Count connections per remote IP
+        ss -tan state established | awk 'NR>1 {split($4,a,":"); print a[1]}' | sort | uniq -c | sort -nr
+        mtr -rwc 10 8.8.8.8
+    - title: Windows connection triage
+      goal: The same questions in PowerShell.
+      shell: ps
+      code: |
+        Get-NetTCPConnection -State Listen | Sort-Object LocalPort | Select-Object LocalPort, OwningProcess
+        # Established connections with process names
+        Get-NetTCPConnection -State Established | Select-Object RemoteAddress, RemotePort, @{n='Proc';e={(Get-Process -Id $_.OwningProcess).Name}}
+        Test-NetConnection example.com -Port 443
+        netstat -ano | findstr ESTABLISHED
+    - title: Netcat — the Swiss Army knife
+      goal: Understand it from both sides — in your lab only.
+      code: |
+        # Simple listener and client
+        nc -lvnp 4444
+        nc 127.0.0.1 4444
+        # Grab a service banner
+        nc -v scanme.nmap.org 22
+        > SSH-2.0-OpenSSH_6.6.1p1 Ubuntu-2ubuntu2.13
+        # What a reverse shell looks like in a process list — learn to recognise it
+        ps aux | grep -E "nc -e|/dev/tcp|bash -i"
+  do:
+    - Work bottom-up — link, IP, DNS, path, port
+    - Always map ports back to processes
+    - Use mtr for intermittent problems
+    - Save triage output with timestamps
+  avoid:
+    - Assuming ping failure means the host is down
+    - Running netcat listeners on production servers
+    - Forgetting Windows has its own tools
+    - Ignoring outbound connections
+  cheat:
+    - ss -tulpn / ss -tanp ~~ Listening ports and connections with processes
+    - netstat -ano ~~ Connections with PIDs on Windows
+    - mtr -rwc 10 HOST ~~ Path and packet loss report
+    - nc -vz HOST PORT ~~ Is a TCP port open?
+    - Test-NetConnection HOST -Port 443 ~~ Port test in PowerShell
+    - Get-NetTCPConnection ~~ Connections as PowerShell objects
+  quiz:
+    - Why might ping fail even though a host is up? | Firewalls often block ICMP while TCP services still work.
+    - Which Linux command shows which process owns port 8080? | sudo ss -tulpn (or lsof -i :8080).
+    - What is beaconing? | Malware calling home to its C2 server at regular intervals.
+  challenge: Start a hidden listener on your Linux VM, then hand the VM to a friend (or yourself tomorrow) and find it using only today’s tools.
+  deliver: Your triage commands and findings in days/day-023.
+
+- day: 24
+  title: Nmap — Scanning Like a Professional
+  hook: Nmap is the most important network tool in security. Learn host discovery, port scans, service detection and scripts — and how defenders see you scanning.
+  level: Beginner–Intermediate
+  time: 120 min
+  lab: Kali plus Metasploitable on an isolated network
+  goals:
+    - Discover live hosts on a network
+    - Run TCP SYN, connect and UDP scans and read the results
+    - Detect service versions and operating systems
+    - Use the Nmap Scripting Engine (NSE) safely
+    - Save results and understand how scans look to defenders
+  why:
+    - Step one of every assessment | Pentests, vulnerability management and asset inventories all start with a scan.
+    - Find your own exposures | Defenders scan their perimeter before attackers do.
+    - Know what scans look like | SOC analysts must recognise scanning in firewall and IDS logs.
+  concepts:
+    - type: table
+      eyebrow: Scan types
+      title: Core Nmap scan types
+      head: [Option, Scan, When to use]
+      widths: [1.8, 3.6, 6.73]
+      monoFirst: true
+      rows:
+        - -sn | Host discovery only | Find live hosts without port scanning
+        - -sS | SYN (half-open) scan | Default as root — fast, never completes the handshake
+        - -sT | TCP connect scan | When you are not root
+        - -sU | UDP scan | DNS, SNMP, NTP — slow but important
+        - -sV | Version detection | Identify software and versions
+        - -O | OS detection | Guess the operating system
+        - -A | Aggressive | Version, OS, scripts and traceroute together
+    - type: cards
+      eyebrow: Options
+      title: Options you’ll use every time
+      cards:
+        - -p | Ports — -p 22,80,443 or -p- for all 65,535.
+        - --top-ports N | The N most common ports — quick first look.
+        - -T0 to -T5 | Timing — T4 is fast for labs; slower is quieter.
+        - -Pn | Skip host discovery — treat every host as up.
+        - -oA name | Save normal, XML and grepable output together.
+        - --reason | Show why Nmap decided a port is open, closed or filtered.
+    - type: compare
+      eyebrow: NSE
+      title: Nmap scripts — safe versus intrusive
+      labels: [Generally safe categories, Use with care]
+      left:
+        - default — run with -sC
+        - safe — low impact checks
+        - discovery — more info about services
+        - "Example — --script http-title,ssl-cert"
+      right:
+        - vuln — checks for known vulnerabilities
+        - intrusive — may crash services
+        - brute — password guessing, can lock accounts
+        - Read a script’s description before running it
+    - type: points
+      eyebrow: Defender view
+      title: How scans look in the logs
+      points:
+        - Many ports on one host from one source in seconds — a vertical scan
+        - One port across many hosts — a horizontal sweep for a specific service
+        - SYN scans leave lots of SYNs with no completed handshakes
+        - IDS rules flag Nmap’s default probes and user agents
+        - Scanning without permission is illegal in many countries — always have written scope
+      key: Scanning is noisy. Professional testers agree timing and scope in writing; defenders tune alerts so real attacker scans still stand out.
+  labs:
+    - title: Discover hosts and ports
+      goal: Target only your lab network — for example 10.10.10.0/24.
+      code: |
+        sudo nmap -sn 10.10.10.0/24
+        # Top 1000 ports on the Metasploitable target
+        sudo nmap -sS 10.10.10.5
+        # All TCP ports, fast timing, with reasons
+        sudo nmap -sS -p- -T4 --reason 10.10.10.5 -oA msf-allports
+    - title: Fingerprint services and the OS
+      goal: Versions tell you which exploits and patches matter.
+      code: |
+        sudo nmap -sV -sC -O -p 21,22,80,139,445,3306 10.10.10.5 -oA msf-services
+        > 21/tcp  open  ftp     vsftpd 2.3.4
+        > 22/tcp  open  ssh     OpenSSH 4.7p1 Debian 8ubuntu1
+        > 80/tcp  open  http    Apache httpd 2.2.8
+        # Top UDP ports
+        sudo nmap -sU --top-ports 20 10.10.10.5
+    - title: Scripts and parsing results
+      goal: Use NSE carefully, then turn output into a clean list.
+      code: |
+        nmap --script-help vuln | head -20
+        sudo nmap --script vuln -p 21,445 10.10.10.5
+        # Open ports from the grepable output
+        grep -oP '\d+/open/tcp//[^/]*' msf-allports.gnmap
+        # Convert XML to an HTML report
+        xsltproc msf-services.xml -o report.html
+  do:
+    - Get written permission and an exact scope
+    - Save every scan with -oA and a timestamp
+    - Start with discovery, then go deeper
+    - Verify interesting findings manually
+  avoid:
+    - Scanning networks you don’t own
+    - Running brute or intrusive scripts in production without approval
+    - Scanning everything with -T5 and missing results
+    - Trusting OS detection blindly
+  cheat:
+    - nmap -sn NET ~~ Find live hosts
+    - sudo nmap -sS -p- -T4 HOST ~~ All TCP ports, fast
+    - nmap -sV -sC HOST ~~ Versions plus default scripts
+    - sudo nmap -sU --top-ports 20 HOST ~~ Most common UDP ports
+    - nmap --script NAME HOST ~~ Run a specific NSE script
+    - nmap -oA NAME ... ~~ Save all output formats
+    - nmap --script-help CAT ~~ Read what scripts do
+  quiz:
+    - Why is a SYN scan called half-open? | It sends SYN and reads the reply but never sends the final ACK, so the handshake never completes.
+    - Which option detects service versions? | -sV
+    - What does -Pn do? | Skips host discovery and treats every target as online — useful when ICMP is blocked.
+  challenge: Fully map Metasploitable — all TCP ports, top 100 UDP, versions and OS — and list the five services you would attack first and why.
+  deliver: Nmap output files and a prioritised findings list in days/day-024.
+
+- day: 25
+  title: Packet Analysis with Wireshark and tcpdump
+  hook: Packets don’t lie. Today you capture traffic, filter it like a pro and pull credentials and files out of a capture — the core skill behind network forensics.
+  level: Intermediate
+  time: 120 min
+  lab: Kali with Wireshark, sample pcaps
+  goals:
+    - Capture traffic with tcpdump and Wireshark
+    - Write capture filters and display filters
+    - Follow TCP and HTTP streams to rebuild conversations
+    - Extract files and clear-text credentials from captures
+    - Use statistics views to find the interesting traffic fast
+  why:
+    - Ground truth | Logs can be wrong or deleted; packets show what really happened on the wire.
+    - IDS and NDR work this way | Suricata, Zeek and NDR tools are automated packet analysis.
+    - Interview favourite | Analyse this pcap is a common SOC interview task.
+  concepts:
+    - type: compare
+      eyebrow: Two kinds of filter
+      title: Capture filters versus display filters
+      labels: [Capture filters (BPF), Display filters (Wireshark)]
+      left:
+        - Applied while capturing — drops other packets forever
+        - Used by tcpdump and Wireshark’s capture dialog
+        - "host 10.10.10.5 and port 80"
+        - "net 10.0.0.0/8 and not port 22"
+      right:
+        - Applied after capture — hides, never deletes
+        - Much richer protocol fields
+        - "ip.addr == 10.10.10.5 && http"
+        - "dns.qry.name contains evil, tcp.flags.syn == 1"
+    - type: table
+      eyebrow: Display filters
+      title: Display filters analysts use daily
+      head: [Filter, Shows]
+      widths: [5.6, 6.53]
+      monoFirst: true
+      rows:
+        - http.request.method == "POST" | Form submissions — often logins
+        - tcp.flags.syn == 1 && tcp.flags.ack == 0 | Connection attempts — scans
+        - dns | All DNS queries and answers
+        - tls.handshake.extensions_server_name | Which HTTPS sites were visited (SNI)
+        - ftp || telnet || pop | Clear-text protocols with readable passwords
+        - frame contains "password" | Any packet containing that word
+        - tcp.analysis.retransmission | Network problems
+    - type: steps
+      eyebrow: Workflow
+      title: A pcap triage workflow
+      steps:
+        - Summary | Statistics → Capture File Properties and Protocol Hierarchy
+        - Talkers | Statistics → Conversations — who talked most?
+        - Protocols | Filter DNS, HTTP and TLS SNI to see destinations
+        - Streams | Follow TCP or HTTP stream on suspicious sessions
+        - Extract | File → Export Objects → HTTP to pull files
+  labs:
+    - title: Capture with tcpdump
+      goal: Capture on the server, analyse on your workstation.
+      code: |
+        # Capture DNS and HTTP to a file, rotating every 10 MB
+        sudo tcpdump -i eth0 -n -w lab.pcap -C 10 'port 53 or port 80'
+        # Read it back with a filter
+        tcpdump -n -r lab.pcap 'tcp[tcpflags] & tcp-syn != 0' | head
+        # Quick ASCII view of HTTP payloads
+        tcpdump -n -A -r lab.pcap 'port 80' | grep -iE "user|pass|host:" | head
+    - title: Steal credentials from clear-text protocols
+      goal: Log into Metasploitable’s FTP while capturing — then read the password from the wire.
+      code: |
+        sudo tcpdump -i eth0 -n -w ftp.pcap port 21 &
+        ftp 10.10.10.5
+        | Name: msfadmin
+        | Password: msfadmin
+        tshark -r ftp.pcap -Y 'ftp.request.command == "USER" || ftp.request.command == "PASS"' -T fields -e ftp.request.arg
+        > msfadmin
+        > msfadmin
+    - title: Analyse with tshark — Wireshark on the command line
+      goal: Same filters, scriptable output.
+      code: |
+        # Top conversations
+        tshark -r lab.pcap -q -z conv,ip | head -15
+        # Every DNS name queried
+        tshark -r lab.pcap -Y dns.flags.response==0 -T fields -e dns.qry.name | sort | uniq -c | sort -nr
+        # Export HTTP objects (files) from the capture
+        tshark -r lab.pcap --export-objects http,./http-files
+  do:
+    - Use capture filters on busy links
+    - Note the time zone of your capture
+    - Practise with public pcaps from malware-traffic-analysis.net
+    - Hash any extracted file before analysing it
+  avoid:
+    - Capturing on networks you are not authorised to monitor
+    - Opening extracted malware on your host
+    - Sharing pcaps that contain real passwords
+    - Capturing everything with no plan
+  cheat:
+    - sudo tcpdump -i IF -w FILE.pcap ~~ Capture to a file
+    - tcpdump -n -r FILE.pcap 'FILTER' ~~ Read with a BPF filter
+    - tshark -r FILE -Y 'FILTER' ~~ Apply a display filter on the CLI
+    - tshark -r FILE -q -z conv,ip ~~ IP conversation statistics
+    - tshark -r FILE --export-objects http,DIR ~~ Extract HTTP files
+    - Follow TCP stream (Ctrl+Alt+Shift+T) ~~ Rebuild a conversation in Wireshark
+  quiz:
+    - What is the difference between capture and display filters? | Capture filters decide what gets saved; display filters only hide packets in an existing capture.
+    - Which filter shows only TCP connection attempts? | tcp.flags.syn == 1 && tcp.flags.ack == 0
+    - How can you see which HTTPS sites were visited without decrypting? | Look at the TLS SNI field — tls.handshake.extensions_server_name.
+  challenge: Download a malware traffic exercise from malware-traffic-analysis.net and answer — infected host IP, MAC, hostname and the malicious domains.
+  deliver: Your findings and the filters you used in days/day-025.

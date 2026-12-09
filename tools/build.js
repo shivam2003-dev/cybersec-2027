@@ -43,6 +43,12 @@ function fit(texts, wIn, hIn, sizes, opt = {}) {
   }
   return sizes[sizes.length - 1];
 }
+const wordCap = (texts, wIn, size, cw = 0.62) => {
+  const longest = Math.max(...texts.map((t) => Math.max(...String(t).split(/\s+/).map((w) => w.length))));
+  let sz = size;
+  while (sz > 12 && (longest * sz * cw) / 72 > wIn) sz -= 1;
+  return sz;
+};
 const split2 = (s, sep = " | ") => {
   const i = String(s).indexOf(sep);
   return i < 0 ? [String(s), ""] : [s.slice(0, i).trim(), s.slice(i + sep.length).trim()];
@@ -237,6 +243,7 @@ function stepsSlide(pres, d, c, alt) {
   const n = items.length, arrow = 0.32, top = 2.05, hMax = 4.6;
   const w = (CW - arrow * (n - 1)) / n;
   const hs = fit(items.map((x) => x[0]).sort((a, b) => b.length - a.length).slice(0, 1), w - 0.4, 0.85, [20, 18, 17, 16, 15], { lh: 1.12, cw: 0.56 });
+  const hsW = wordCap(items.map((x) => x[0]), w - 0.4, hs);
   const ps = fit(items.map((x) => x[1]).sort((a, b) => b.length - a.length).slice(0, 1), w - 0.4, hMax - 2.15, [19, 18, 17, 16, 15, 14], { lh: 1.2 });
   const pl = Math.max(...items.map((x) => linesFor(x[1], w - 0.4, ps)));
   const h = Math.min(hMax, Math.max(2.8, 1.85 + (pl * ps * 1.25) / 72 + 0.45));
@@ -244,7 +251,7 @@ function stepsSlide(pres, d, c, alt) {
     const x = MX + i * (w + arrow), st = i + 1;
     card(s, x, top, w, h, st, "s" + i, { fill: alt ? C.bg : C.panel });
     s.addText(pad(i + 1), { x: x + 0.2, y: top + 0.22, w: w - 0.4, h: 0.5, fontFace: MONO, fontSize: 22, bold: true, color: C.acc, margin: 0, isTextBox: true, objectName: nm(st, "n" + i) });
-    s.addText(hd, { x: x + 0.2, y: top + 0.85, w: w - 0.4, h: 0.95, fontFace: HEAD, fontSize: hs, bold: true, color: C.ink, valign: "top", margin: 0, isTextBox: true, objectName: nm(st, "h" + i) });
+    s.addText(hd, { x: x + 0.2, y: top + 0.85, w: w - 0.4, h: 0.95, fontFace: HEAD, fontSize: hsW, bold: true, color: C.ink, valign: "top", margin: 0, isTextBox: true, objectName: nm(st, "h" + i) });
     s.addText(p, { x: x + 0.2, y: top + 1.85, w: w - 0.4, h: h - 2.05, fontFace: BODY, fontSize: ps, color: C.muted, valign: "top", margin: 0, isTextBox: true, objectName: nm(st, "p" + i) });
     if (i < n - 1) s.addShape("rightArrow", { x: x + w + 0.04, y: top + h / 2 - 0.14, w: arrow - 0.08, h: 0.28, fill: { color: C.acc }, line: { color: C.acc }, objectName: nm(st, "ar" + i) });
   });

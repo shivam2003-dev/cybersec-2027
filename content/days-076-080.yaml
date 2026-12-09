@@ -1,0 +1,492 @@
+- day: 76
+  title: AWS Security Essentials
+  hook: AWS is the largest cloud, and its security lives in IAM, logging and guardrails. Learn the services and settings every AWS account needs — and how to audit them.
+  level: Intermediate
+  time: 120 min
+  lab: AWS free-tier account, AWS CLI, Prowler
+  goals:
+    - Read and write IAM policies with least privilege
+    - Use roles and IAM Identity Center instead of long-lived keys
+    - Enable CloudTrail, GuardDuty, Security Hub and Config
+    - Protect S3 with Block Public Access, encryption and policies
+    - Audit an account with Prowler
+  why:
+    - IAM decides everything | Every AWS breach is ultimately an identity or permission problem.
+    - Native tools are strong | GuardDuty and Security Hub catch common attacks with little setup.
+    - Certification value | AWS security knowledge maps to the AWS Security Specialty and Solutions Architect exams.
+  concepts:
+    - type: cards
+      eyebrow: IAM
+      title: IAM building blocks
+      cards:
+        - Users | Long-lived identities — avoid for humans; use SSO.
+        - Roles | Temporary credentials assumed by people, services or other accounts.
+        - Policies | JSON documents — Effect, Action, Resource, Condition.
+        - Permission boundaries | Cap the maximum permissions a role can ever have.
+        - SCPs | Organisation-wide guardrails no account can override.
+        - Access Analyzer | Finds resources shared outside your account and unused permissions.
+    - type: table
+      eyebrow: Services
+      title: AWS security services to enable on day one
+      head: [Service, What it does]
+      widths: [3.4, 8.73]
+      rows:
+        - CloudTrail | Logs every API call — enable an organisation trail in all regions
+        - GuardDuty | Threat detection from CloudTrail, VPC flow, DNS and runtime data
+        - Security Hub | Central findings plus CIS and AWS best-practice checks
+        - AWS Config | Records configuration history and evaluates rules
+        - IAM Identity Center | SSO with short-lived credentials for humans
+        - KMS | Managed encryption keys with audit trail
+    - type: compare
+      eyebrow: Policies
+      title: A risky policy versus a least-privilege policy
+      labels: [Risky, Least privilege]
+      left:
+        - "\"Action\": \"*\", \"Resource\": \"*\""
+        - s3:* on every bucket
+        - iam:PassRole to any role
+        - No conditions at all
+      right:
+        - s3:GetObject on one bucket prefix
+        - Conditions — aws:SourceIp, aws:PrincipalOrgID, MFA
+        - PassRole limited to named roles
+        - Reviewed with Access Analyzer’s unused-access findings
+  labs:
+    - title: Audit identities and keys
+      goal: Find old access keys and users without MFA.
+      code: |
+        aws iam generate-credential-report > /dev/null; sleep 5
+        aws iam get-credential-report --query Content --output text | base64 -d | cut -d, -f1,4,9,10,11 | column -t -s, | head
+        # Users with admin policies attached
+        aws iam list-entities-for-policy --policy-arn arn:aws:iam::aws:policy/AdministratorAccess
+    - title: Turn on detection and guardrails
+      goal: The minimum detective controls for any account.
+      code: |
+        aws guardduty create-detector --enable
+        aws securityhub enable-security-hub --enable-default-standards
+        aws s3control put-public-access-block --account-id $(aws sts get-caller-identity --query Account --output text) --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+        aws accessanalyzer create-analyzer --analyzer-name lab --type ACCOUNT
+    - title: Audit with Prowler
+      goal: Open-source checks against CIS, NIST and AWS best practice.
+      code: |
+        pip install prowler --break-system-packages
+        prowler aws --compliance cis_3.0_aws -M html csv
+        prowler aws --severity critical high --services iam s3 ec2
+        ls output/
+  do:
+    - Use SSO and roles, not IAM users with keys
+    - Enable CloudTrail, GuardDuty and Security Hub everywhere
+    - Block S3 public access at the account level
+    - Review unused permissions regularly
+  avoid:
+    - AdministratorAccess for daily work
+    - Access keys committed to code or CI logs
+    - Disabling CloudTrail in unused regions
+    - Ignoring GuardDuty findings
+  cheat:
+    - aws iam get-credential-report ~~ All users, keys and MFA status
+    - aws guardduty list-findings ~~ Threat findings
+    - aws securityhub get-findings ~~ Aggregated security findings
+    - aws s3control put-public-access-block ~~ Block public S3 access account-wide
+    - prowler aws --compliance cis_3.0_aws ~~ CIS benchmark audit
+    - aws iam simulate-principal-policy ~~ Test what a role can do
+  quiz:
+    - Why prefer IAM roles over IAM users with keys? | Roles issue short-lived credentials automatically, so there are no long-lived keys to leak.
+    - What does an SCP do? | Sets maximum permissions for accounts in an AWS Organization, which even account admins can’t exceed.
+    - Which service detects suspicious API activity and crypto-mining? | Amazon GuardDuty.
+  challenge: Run Prowler against your lab account, fix every critical and high finding, and re-run to prove it.
+  deliver: Before and after Prowler summaries in days/day-076.
+
+- day: 77
+  title: Azure and Entra ID Security
+  hook: Microsoft Entra ID is the identity system behind Microsoft 365 and Azure — and a prime target. Learn Conditional Access, PIM, Defender for Cloud and how attackers abuse Entra.
+  level: Intermediate
+  time: 120 min
+  lab: Azure free account or Microsoft 365 developer tenant
+  goals:
+    - Explain tenants, subscriptions, resource groups and RBAC
+    - Configure Conditional Access and phishing-resistant MFA
+    - Use Privileged Identity Management for just-in-time admin
+    - Enable Defender for Cloud and review secure score
+    - Recognise common Entra ID attacks
+  why:
+    - Most companies run Microsoft 365 | One Entra ID tenant often controls email, files and cloud resources.
+    - Identity attacks are rising | Token theft, consent phishing and MFA fatigue all target Entra ID.
+    - High-demand skill | Azure and Entra security skills are requested across Indian and global employers.
+  concepts:
+    - type: steps
+      eyebrow: Hierarchy
+      title: Azure resource hierarchy
+      steps:
+        - Tenant | Entra ID directory — users, groups, apps
+        - Management groups | Policy across many subscriptions
+        - Subscription | Billing and access boundary
+        - Resource group | Lifecycle container for resources
+        - Resource | VM, storage account, key vault
+    - type: cards
+      eyebrow: Identity controls
+      title: Entra ID security controls
+      cards:
+        - Conditional Access | If user, device, location and risk match — require MFA or block.
+        - Phishing-resistant MFA | Passkeys, FIDO2 and Windows Hello for Business.
+        - PIM | Admin roles activated just in time, with approval and expiry.
+        - Identity Protection | Risk-based sign-in and user risk policies.
+        - App consent policies | Stop users consenting to risky third-party apps.
+        - Break-glass accounts | Two emergency admins excluded from CA, tightly monitored.
+    - type: compare
+      eyebrow: Attacks
+      title: Entra ID attacks and defenses
+      labels: [Attack, Defense]
+      left:
+        - Password spraying against legacy authentication
+        - AiTM phishing steals session tokens
+        - Illicit consent grants to malicious apps
+        - Device code phishing
+      right:
+        - Block legacy authentication with Conditional Access
+        - Phishing-resistant MFA and token protection
+        - Admin consent workflow
+        - Block device code flow where not needed
+  labs:
+    - title: Explore with Azure CLI
+      goal: Understand who has access to what.
+      code: |
+        az login
+        az account list --output table
+        az role assignment list --all --query "[?roleDefinitionName=='Owner'].{who:principalName, scope:scope}" -o table
+        # Storage accounts that allow public blob access
+        az storage account list --query "[?allowBlobPublicAccess].name" -o tsv
+    - title: Review sign-ins with Microsoft Graph PowerShell
+      goal: Find risky sign-ins and legacy protocol use.
+      shell: ps
+      code: |
+        Install-Module Microsoft.Graph -Scope CurrentUser
+        Connect-MgGraph -Scopes "AuditLog.Read.All","Policy.Read.All"
+        Get-MgAuditLogSignIn -Top 20 | Select-Object UserPrincipalName, ClientAppUsed, IPAddress, @{n='Result';e={$_.Status.ErrorCode}}
+        Get-MgIdentityConditionalAccessPolicy | Select-Object DisplayName, State
+    - title: Defender for Cloud and secure score
+      goal: Turn on the free tier and read recommendations.
+      code: |
+        az security pricing list -o table
+        az security secure-score-controls list -o table | head
+        az security assessment list --query "[?status.code=='Unhealthy'].displayName" -o tsv | head
+  do:
+    - Enforce phishing-resistant MFA for admins
+    - Use PIM — no standing Global Admins
+    - Block legacy authentication
+    - Keep two monitored break-glass accounts
+  avoid:
+    - Permanent Global Administrator assignments
+    - Letting users consent to any app
+    - Excluding many users from Conditional Access
+    - Ignoring risky sign-in alerts
+  cheat:
+    - az role assignment list --all ~~ Who has which RBAC role
+    - az storage account list ~~ Storage accounts and settings
+    - Get-MgAuditLogSignIn ~~ Entra sign-in logs
+    - Get-MgIdentityConditionalAccessPolicy ~~ Conditional Access policies
+    - az security secure-score-controls list ~~ Defender for Cloud secure score
+  quiz:
+    - What does PIM provide? | Just-in-time, time-limited, approved activation of privileged roles.
+    - Why block legacy authentication? | Legacy protocols can’t enforce MFA, so they’re abused for password spraying.
+    - What is a break-glass account? | An emergency admin account excluded from normal policies, used only if regular admin access fails.
+  challenge: In a free tenant, build Conditional Access policies that require MFA for everyone, phishing-resistant MFA for admins and block legacy auth — test each.
+  deliver: Policy screenshots and test results in days/day-077.
+
+- day: 78
+  title: Google Cloud Security
+  hook: Google Cloud has its own identity model, organisation policies and security tools. Learn GCP IAM, service account risks and Security Command Center.
+  level: Intermediate
+  time: 90 min
+  lab: GCP free-tier project, gcloud CLI
+  goals:
+    - Explain the GCP resource hierarchy and IAM inheritance
+    - Avoid service account key risks with workload identity
+    - Apply organisation policy constraints
+    - Enable audit logs and Security Command Center
+    - Audit a project for public exposure
+  why:
+    - Inheritance surprises | A role granted at folder level silently applies to every project below it.
+    - Service account keys leak | Downloaded JSON keys are a top cause of GCP compromise.
+    - Multi-cloud is normal | Many companies run workloads on more than one cloud.
+  concepts:
+    - type: steps
+      eyebrow: Hierarchy
+      title: GCP resource hierarchy
+      steps:
+        - Organization | Tied to your domain; top-level policies
+        - Folders | Departments or environments
+        - Projects | Billing and resource boundary
+        - Resources | VMs, buckets, databases
+        - Inheritance | IAM and org policies flow down
+    - type: cards
+      eyebrow: Identity
+      title: GCP identity essentials
+      cards:
+        - Principals | Google accounts, groups, service accounts, workload identities.
+        - Basic roles | Owner, Editor, Viewer — too broad for production.
+        - Predefined roles | Service-specific roles like storage.objectViewer.
+        - Service accounts | Identities for workloads — avoid downloadable keys.
+        - Workload Identity Federation | Let GitHub Actions or AWS assume GCP identity without keys.
+        - IAM Recommender | Suggests removing unused permissions.
+    - type: table
+      eyebrow: Guardrails
+      title: Organisation policies worth enforcing
+      head: [Constraint, Effect]
+      widths: [6.0, 6.13]
+      monoFirst: true
+      rows:
+        - iam.disableServiceAccountKeyCreation | No downloadable service account keys
+        - storage.publicAccessPrevention | Buckets can’t be made public
+        - compute.vmExternalIpAccess | Restrict which VMs get public IPs
+        - iam.allowedPolicyMemberDomains | Only your domains can be granted access
+        - compute.requireOsLogin | SSH access via IAM, not project keys
+  labs:
+    - title: Audit IAM bindings
+      goal: Who has broad roles on your project?
+      code: |
+        gcloud config set project MY_PROJECT
+        gcloud projects get-iam-policy MY_PROJECT --format=json | jq -r '.bindings[] | select(.role|test("owner|editor")) | .role, .members[]'
+        # Service accounts with user-managed keys
+        for sa in $(gcloud iam service-accounts list --format="value(email)"); do
+        | echo "$sa"; gcloud iam service-accounts keys list --iam-account=$sa --managed-by=user; done
+    - title: Enforce guardrails and find exposure
+      goal: Apply org policies at project level in a lab.
+      code: |
+        gcloud resource-manager org-policies enable-enforce iam.disableServiceAccountKeyCreation --project=MY_PROJECT
+        gcloud storage buckets list --format="value(name)" | while read b; do
+        | gcloud storage buckets get-iam-policy gs://$b --format=json | grep -q allUsers && echo "PUBLIC: $b"; done
+        gcloud compute firewall-rules list --filter="sourceRanges:0.0.0.0/0" --format="table(name,allowed)"
+  do:
+    - Grant roles to groups, not individuals
+    - Use workload identity instead of service account keys
+    - Enforce public access prevention
+    - Enable Data Access audit logs for sensitive services
+  avoid:
+    - Basic roles like Editor in production
+    - Downloaded service account JSON keys
+    - Granting roles at organisation level casually
+    - Default VPC firewall rules open to the internet
+  cheat:
+    - gcloud projects get-iam-policy PROJECT ~~ IAM bindings
+    - gcloud iam service-accounts keys list ~~ Keys for a service account
+    - gcloud storage buckets get-iam-policy ~~ Bucket access
+    - gcloud compute firewall-rules list ~~ VPC firewall rules
+    - gcloud resource-manager org-policies list ~~ Active org policies
+  quiz:
+    - Why are service account keys risky? | They are long-lived credentials that are easily leaked in code or storage.
+    - What does IAM inheritance mean in GCP? | Roles granted on an organisation or folder apply to all projects and resources below it.
+    - What does allUsers in a bucket policy mean? | Anyone on the internet can access it.
+  challenge: Audit a GCP project — broad roles, service account keys, public buckets and open firewall rules — and fix each finding.
+  deliver: An audit table with fixes in days/day-078.
+
+- day: 79
+  title: Cloud Attacks and Misconfigurations
+  hook: Now think like a cloud attacker. Stolen keys, SSRF to metadata, public buckets and over-privileged roles — learn the attack paths, practise them in deliberately vulnerable labs and lock them down.
+  level: Advanced
+  time: 150 min
+  lab: CloudGoat (AWS) or flaws.cloud — your own lab account only
+  goals:
+    - Walk through a typical cloud attack chain
+    - Exploit SSRF to the instance metadata service and explain IMDSv2
+    - Enumerate permissions from stolen credentials
+    - Escalate privileges through IAM misconfigurations
+    - Detect each step in CloudTrail and GuardDuty
+  why:
+    - Real breaches follow this path | SSRF to metadata and leaked keys have driven major cloud breaches.
+    - Attackers move fast | Leaked cloud keys are often abused within minutes of exposure.
+    - Defenders need attacker context | Knowing the path tells you where to put detections.
+  concepts:
+    - type: steps
+      eyebrow: Attack chain
+      title: A typical cloud attack chain
+      steps:
+        - Initial access | Leaked key, SSRF, phished SSO user
+        - Discovery | Who am I? What can I do?
+        - Privilege escalation | iam:PassRole, policy edits, Lambda abuse
+        - Persistence | New keys, users, roles or backdoored functions
+        - Impact | Data theft, crypto-mining, ransom of storage
+    - type: compare
+      eyebrow: Metadata service
+      title: IMDSv1 versus IMDSv2
+      labels: [IMDSv1, IMDSv2]
+      left:
+        - Simple GET to 169.254.169.254
+        - Any SSRF can read role credentials
+        - Enabled by default on older instances
+        - Turn it off
+      right:
+        - Requires a PUT to get a session token first
+        - Blocks most SSRF because they can’t send PUT with headers
+        - Hop limit stops containers reaching it
+        - Enforce with HttpTokens=required
+    - type: table
+      eyebrow: Privilege escalation
+      title: Classic AWS IAM escalation paths
+      head: [Permission, Abuse]
+      widths: [4.6, 7.53]
+      monoFirst: true
+      rows:
+        - iam:CreatePolicyVersion | Write a new admin version of a policy you already have
+        - iam:AttachUserPolicy | Attach AdministratorAccess to yourself
+        - iam:PassRole + ec2:RunInstances | Launch an instance with a powerful role
+        - iam:PassRole + lambda:CreateFunction | Run code as a privileged role
+        - iam:CreateAccessKey | Create keys for another, more privileged user
+        - sts:AssumeRole (broad trust) | Assume roles meant for other teams
+  labs:
+    - title: Deploy CloudGoat in your lab account
+      goal: Rhino Security’s deliberately vulnerable AWS scenarios — destroy them when done.
+      code: |
+        git clone https://github.com/RhinoSecurityLabs/cloudgoat.git && cd cloudgoat
+        pip install -r ./requirements.txt --break-system-packages
+        ./cloudgoat.py config profile && ./cloudgoat.py config whitelist --auto
+        ./cloudgoat.py create iam_privesc_by_rollback
+        # When finished:
+        ./cloudgoat.py destroy iam_privesc_by_rollback
+    - title: Enumerate stolen credentials
+      goal: Use the scenario’s starting keys as the attacker.
+      code: |
+        aws configure --profile raynor
+        aws sts get-caller-identity --profile raynor
+        aws iam list-attached-user-policies --user-name raynor --profile raynor
+        aws iam get-policy-version --policy-arn <arn> --version-id v1 --profile raynor
+        # Brute-force what the keys can do
+        git clone https://github.com/andresriancho/enumerate-iam && cd enumerate-iam
+        python3 enumerate-iam.py --access-key AKIA... --secret-key ...
+    - title: Detect and fix
+      goal: Find the attack in CloudTrail, then enforce IMDSv2.
+      code: |
+        aws cloudtrail lookup-events --lookup-attributes AttributeKey=Username,AttributeValue=raynor --max-results 20 --query 'Events[].[EventTime,EventName]' --output table
+        aws guardduty list-findings --detector-id $(aws guardduty list-detectors --query 'DetectorIds[0]' --output text)
+        aws ec2 modify-instance-metadata-options --instance-id i-0abc --http-tokens required --http-put-response-hop-limit 1
+  do:
+    - Practise only in your own lab accounts
+    - Enforce IMDSv2 everywhere
+    - Alert on new access keys, policy versions and role changes
+    - Destroy vulnerable lab resources when done
+  avoid:
+    - Testing cloud accounts you don’t own — it’s illegal
+    - Leaving CloudGoat resources running
+    - Granting iam:PassRole broadly
+    - Ignoring CloudTrail in unused regions
+  cheat:
+    - curl http://169.254.169.254/latest/meta-data/ ~~ IMDSv1 query (lab)
+    - "TOKEN=$(curl -X PUT .../api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 60') ~~ IMDSv2 token"
+    - aws sts get-caller-identity ~~ Whose keys are these?
+    - aws cloudtrail lookup-events ~~ Recent API activity
+    - pacu ~~ AWS exploitation framework for authorised testing
+  quiz:
+    - Why does IMDSv2 stop most SSRF attacks? | It requires a PUT request with a custom header to get a token, which typical SSRF can’t send.
+    - How does iam:PassRole enable privilege escalation? | It lets you attach a more powerful role to a service you control, then act as that role.
+    - Which log records the attacker’s AWS API calls? | AWS CloudTrail.
+  challenge: Complete two CloudGoat scenarios, then write the CloudTrail detection and the IAM fix for each step of the attack chain.
+  deliver: An attack-and-defend write-up in days/day-079 — and confirm you destroyed the resources.
+
+- day: 80
+  title: Container Security
+  hook: Containers ship code fast — including its vulnerabilities and secrets. Learn to scan images, harden Dockerfiles and runtime settings, and detect container attacks.
+  level: Intermediate
+  time: 120 min
+  lab: Docker with Trivy, Dockle and Falco
+  goals:
+    - Write secure Dockerfiles with minimal, non-root images
+    - Scan images for vulnerabilities and secrets with Trivy
+    - Lint images against best practice with Dockle and Hadolint
+    - Apply runtime hardening — capabilities, read-only, seccomp
+    - Detect suspicious container behaviour with Falco
+  why:
+    - Images inherit risk | A base image can bring hundreds of known vulnerabilities into production.
+    - Secrets hide in layers | Deleted files remain in earlier image layers.
+    - Runtime attacks are real | Crypto-miners and escapes target misconfigured containers.
+  concepts:
+    - type: compare
+      eyebrow: Dockerfile
+      title: Risky versus hardened Dockerfile
+      labels: [Risky, Hardened]
+      left:
+        - FROM ubuntu:latest
+        - Runs as root
+        - COPY . . including .env and .git
+        - Build tools left in the final image
+      right:
+        - Pinned slim or distroless base by digest
+        - USER 10001
+        - .dockerignore and no secrets in layers
+        - Multi-stage build — only the binary ships
+    - type: cards
+      eyebrow: Pipeline
+      title: Container security across the lifecycle
+      cards:
+        - Build | Lint Dockerfiles, minimal bases, multi-stage builds.
+        - Scan | Trivy or Grype for CVEs, secrets and misconfigurations.
+        - Sign | Sign images with Cosign; verify before deploy (Day 84).
+        - Registry | Private registry, vulnerability scanning on push.
+        - Runtime | Non-root, read-only, drop capabilities, seccomp.
+        - Detect | Falco rules for shells, crypto-miners and sensitive file access.
+    - type: table
+      eyebrow: Runtime
+      title: Runtime hardening flags
+      head: [Flag, Effect]
+      widths: [5.0, 7.13]
+      monoFirst: true
+      rows:
+        - --user 10001 | Run as an unprivileged user
+        - --read-only | Root filesystem is read-only
+        - --cap-drop ALL | Remove all Linux capabilities
+        - --security-opt no-new-privileges | Block setuid privilege gains
+        - --memory 256m --pids-limit 100 | Limit resource abuse
+        - --network none | No network for jobs that don’t need it
+  labs:
+    - title: Scan an image with Trivy
+      goal: Compare a full image with a slim one.
+      code: |
+        sudo apt install -y wget && wget -qO- https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sudo sh -s -- -b /usr/local/bin
+        trivy image --severity HIGH,CRITICAL python:3.12
+        trivy image --severity HIGH,CRITICAL python:3.12-slim
+        # Secrets and misconfigurations too
+        trivy image --scanners vuln,secret,misconfig myapp:latest
+    - title: Build a hardened image
+      goal: Multi-stage build with a non-root user.
+      code: |
+        cat > Dockerfile << 'EOF'
+        | FROM python:3.12-slim AS build
+        | WORKDIR /app
+        | COPY requirements.txt .
+        | RUN pip install --prefix=/install -r requirements.txt
+        | FROM python:3.12-slim
+        | COPY --from=build /install /usr/local
+        | COPY app.py /app/app.py
+        | USER 10001
+        | CMD ["python", "/app/app.py"]
+        | EOF
+        hadolint Dockerfile && docker build -t myapp:secure . && dockle myapp:secure
+    - title: Detect runtime attacks with Falco
+      goal: Falco alerts when someone opens a shell in a container.
+      code: |
+        docker run -d --name falco --privileged -v /var/run/docker.sock:/host/var/run/docker.sock -v /proc:/host/proc:ro falcosecurity/falco:latest
+        docker run -d --name victim nginx
+        docker exec -it victim sh -c "cat /etc/shadow"
+        docker logs falco 2>&1 | grep -iE "shell|sensitive" | tail -3
+  do:
+    - Use minimal or distroless base images
+    - Scan in CI and block on critical findings
+    - Run containers as non-root with dropped capabilities
+    - Rebuild images regularly to pick up patches
+  avoid:
+    - latest tags in production
+    - Secrets in Dockerfiles or image layers
+    - Privileged containers
+    - Ignoring base-image vulnerabilities
+  cheat:
+    - trivy image IMAGE ~~ Scan an image for CVEs
+    - trivy fs . ~~ Scan a project folder
+    - hadolint Dockerfile ~~ Lint a Dockerfile
+    - dockle IMAGE ~~ Image best-practice checks
+    - docker history --no-trunc IMAGE ~~ See every layer’s command
+    - falco ~~ Runtime threat detection
+  quiz:
+    - Why do secrets remain in images even after deleting them? | Each instruction creates a layer; the file still exists in the earlier layer.
+    - What does a multi-stage build achieve? | Only the final artefacts ship, without compilers, tools or build secrets.
+    - What does --cap-drop ALL do? | Removes all Linux capabilities from the container’s root user.
+  challenge: Take a real Dockerfile from one of your projects, cut its critical and high CVEs by at least 80% and pass Dockle with no fatal issues.
+  deliver: Before and after Trivy and Dockle reports in days/day-080.

@@ -1,0 +1,522 @@
+- day: 26
+  title: Wireless Security
+  hook: Wi-Fi reaches beyond your walls — into the car park and the café next door. Learn how wireless security works, how it’s attacked and how to lock it down.
+  level: Intermediate
+  time: 90 min
+  lab: Kali plus a USB Wi-Fi adapter with monitor mode (optional)
+  goals:
+    - Compare WEP, WPA, WPA2 and WPA3 and why each was replaced
+    - Explain the four-way handshake and PSK versus Enterprise (802.1X)
+    - Describe evil twin, deauthentication, rogue AP and WPS attacks
+    - Use monitor mode tools to survey nearby networks you own
+    - Recommend a secure wireless setup for home and business
+  why:
+    - Wi-Fi is the new perimeter | Attackers don’t need to enter the building to reach the network.
+    - Weak passwords still crack | WPA2-PSK handshakes captured over the air can be brute-forced offline.
+    - Public Wi-Fi risks | Evil twins trick users into connecting to the attacker’s access point.
+  concepts:
+    - type: table
+      eyebrow: Standards
+      title: Wi-Fi security generations
+      head: [Standard, Status, Weakness]
+      widths: [2.4, 2.8, 6.93]
+      rows:
+        - WEP | Broken — never use | RC4 key reuse; cracked in minutes
+        - WPA (TKIP) | Deprecated | TKIP weaknesses; transitional only
+        - WPA2-PSK (AES) | Common, acceptable with a strong passphrase | Offline cracking of captured handshakes, KRACK (patched)
+        - WPA2-Enterprise | Good for business | Misconfigured clients can leak credentials to evil twins
+        - WPA3-SAE | Recommended | Resists offline cracking; early Dragonblood bugs patched
+        - WPA3-Enterprise | Best for business | Requires certificate validation done right
+    - type: cards
+      eyebrow: Attacks
+      title: Common wireless attacks
+      cards:
+        - Deauthentication | Spoofed management frames kick clients off so they reconnect — and leak a handshake.
+        - Handshake capture | Grab the four-way handshake or PMKID, then crack the passphrase offline.
+        - Evil twin | A fake AP with the same SSID lures clients and steals credentials.
+        - Rogue access point | An unauthorised AP plugged into the corporate LAN — a back door.
+        - WPS PIN attacks | The 8-digit PIN can be brute-forced on vulnerable routers.
+        - Karma attacks | Answer the probe requests devices send for networks they remember.
+    - type: compare
+      eyebrow: Defense
+      title: Securing wireless at home and at work
+      labels: [Home and small office, Business]
+      left:
+        - WPA3, or WPA2-AES with a long random passphrase
+        - Disable WPS
+        - Separate guest and IoT networks
+        - Update router firmware and change the admin password
+      right:
+        - WPA3-Enterprise with 802.1X and certificate checks
+        - Management Frame Protection (802.11w)
+        - Wireless IDS to detect rogue APs and evil twins
+        - Network access control for every device
+  labs:
+    - title: Survey Wi-Fi networks you own
+      goal: Use a monitor-mode adapter and only analyse networks you own or have permission to test.
+      code: |
+        iw dev
+        sudo airmon-ng check kill
+        sudo airmon-ng start wlan0
+        # List nearby networks — BSSID, channel, encryption
+        sudo airodump-ng wlan0mon
+        # Focus on your own AP
+        sudo airodump-ng -c 6 --bssid AA:BB:CC:DD:EE:FF -w homelab wlan0mon
+    - title: Test your own passphrase strength
+      goal: Capture your own network’s handshake and see if a wordlist cracks it.
+      code: |
+        # Convert the capture for hashcat (hcxtools)
+        hcxpcapngtool -o homelab.hc22000 homelab-01.cap
+        # Try a wordlist — a strong passphrase will not fall
+        hashcat -m 22000 homelab.hc22000 /usr/share/wordlists/rockyou.txt
+        # Restore normal Wi-Fi when done
+        sudo airmon-ng stop wlan0mon && sudo systemctl restart NetworkManager
+    - title: Check Wi-Fi security from a client
+      goal: See what your laptop is connected to and how.
+      code: |
+        nmcli -f IN-USE,SSID,SECURITY,SIGNAL dev wifi
+        # Windows equivalent
+        # netsh wlan show interfaces
+        # netsh wlan show profiles
+  do:
+    - Use WPA3 wherever devices support it
+    - Use long random passphrases for PSK networks
+    - Isolate guest and IoT networks
+    - Hunt for rogue access points regularly
+  avoid:
+    - WEP, TKIP or WPS anywhere
+    - Short or dictionary-word passphrases
+    - Auto-connecting to open public networks
+    - Testing neighbours’ networks — it’s illegal
+  cheat:
+    - iw dev / nmcli dev wifi ~~ Wireless interfaces and nearby networks
+    - sudo airmon-ng start wlan0 ~~ Enable monitor mode
+    - sudo airodump-ng wlan0mon ~~ Survey networks and clients
+    - hcxpcapngtool -o out.hc22000 cap ~~ Convert captures for hashcat
+    - hashcat -m 22000 HASH WORDLIST ~~ Test WPA passphrase strength
+    - netsh wlan show interfaces ~~ Windows Wi-Fi connection details
+  quiz:
+    - Why is WPA3-SAE stronger than WPA2-PSK? | SAE resists offline dictionary attacks against captured handshakes.
+    - What does a deauthentication attack achieve? | It disconnects clients, forcing a reconnect that reveals the handshake or pushes them to an evil twin.
+    - Why disable WPS? | Its PIN can be brute-forced, bypassing even a strong passphrase.
+  challenge: Audit your home Wi-Fi — encryption, WPS, firmware version, admin password and guest isolation — and fix at least one issue.
+  deliver: A before and after checklist in days/day-026.
+
+- day: 27
+  title: VPNs, IPsec and WireGuard
+  hook: VPNs connect offices, protect remote workers — and are one of the most attacked products on the internet. Learn how they work and build your own with WireGuard.
+  level: Intermediate
+  time: 90 min
+  lab: Two Linux VMs
+  goals:
+    - Explain site-to-site and remote-access VPNs
+    - Compare IPsec, SSL VPNs, OpenVPN and WireGuard
+    - Understand split tunnelling and its security trade-offs
+    - Build a WireGuard tunnel between two VMs
+    - Know why VPN appliances are top targets and how ZTNA changes the picture
+  why:
+    - VPN appliances get exploited | Critical bugs in Ivanti, Fortinet, Cisco and Palo Alto VPNs have been mass-exploited for initial access.
+    - Remote work depends on them | Every remote employee is a path into the network.
+    - Moving to ZTNA | Many companies are replacing network-level VPN access with per-application Zero Trust access.
+  concepts:
+    - type: compare
+      eyebrow: VPN types
+      title: Site-to-site versus remote access
+      labels: [Site-to-site, Remote access]
+      left:
+        - Connects whole networks — office to cloud or data centre
+        - Gateways on each side; users don’t notice
+        - Usually IPsec
+        - Always-on tunnel
+      right:
+        - Connects one user’s device to the network
+        - Client software or a browser portal
+        - IPsec, SSL/TLS VPN, OpenVPN or WireGuard
+        - Needs MFA and device checks
+    - type: table
+      eyebrow: Protocols
+      title: VPN protocols compared
+      head: [Protocol, Strengths, Watch out for]
+      widths: [2.4, 4.9, 4.83]
+      rows:
+        - IPsec (IKEv2) | Standard, fast, works everywhere | Complex configs and weak legacy ciphers
+        - SSL / TLS VPN | Works over 443 through firewalls | Appliance web portals are frequent targets
+        - OpenVPN | Open source, flexible | Slower, larger codebase
+        - WireGuard | Tiny codebase, modern crypto, fast | Static keys — manage key distribution carefully
+    - type: points
+      eyebrow: Design choices
+      title: Split tunnelling and VPN risks
+      points:
+        - Full tunnel sends all traffic through the company — more visibility, more load
+        - Split tunnel sends only company traffic — faster, but the device is exposed directly to the internet
+        - A compromised laptop on VPN becomes an attacker inside your network
+        - VPNs often grant broad network access instead of access to specific apps
+        - Patch VPN appliances immediately — attackers scan for new bugs within hours
+      key: A VPN connects a device to a network. Zero Trust access connects a verified user on a healthy device to one application. That difference limits the blast radius.
+  labs:
+    - title: Generate WireGuard keys
+      goal: Run on both VMs — server 10.10.10.10, client 10.10.10.11.
+      code: |
+        sudo apt install -y wireguard
+        umask 077
+        wg genkey | tee private.key | wg pubkey > public.key
+        cat public.key
+    - title: Configure the server and client
+      goal: Each side lists its own private key and the other side’s public key.
+      code: |
+        # Server — /etc/wireguard/wg0.conf
+        | [Interface]
+        | Address = 10.99.0.1/24
+        | ListenPort = 51820
+        | PrivateKey = <server-private-key>
+        | [Peer]
+        | PublicKey = <client-public-key>
+        | AllowedIPs = 10.99.0.2/32
+        # Client — same idea with Endpoint = 10.10.10.10:51820 and Address = 10.99.0.2/24
+        sudo wg-quick up wg0
+    - title: Verify the tunnel and capture it
+      goal: Prove traffic inside is encrypted on the wire.
+      code: |
+        sudo wg show
+        ping -c 3 10.99.0.1
+        # On the outer interface you only see encrypted UDP 51820
+        sudo tcpdump -i eth0 -n udp port 51820 -c 5
+        sudo wg-quick down wg0
+  do:
+    - Require MFA for every remote-access VPN
+    - Patch VPN appliances as an emergency priority
+    - Restrict what VPN users can reach
+    - Log VPN logins and alert on impossible travel
+  avoid:
+    - Exposing VPN admin portals to the internet
+    - Shared VPN accounts
+    - Weak IPsec ciphers like DES or MD5
+    - Treating VPN users as fully trusted
+  cheat:
+    - wg genkey | tee priv | wg pubkey > pub ~~ Create a WireGuard key pair
+    - sudo wg-quick up wg0 / down wg0 ~~ Start or stop a tunnel
+    - sudo wg show ~~ Peers, handshakes and traffic counters
+    - ip route ~~ Check which traffic goes into the tunnel
+    - sudo tcpdump -i eth0 udp port 51820 ~~ See encrypted tunnel packets
+  quiz:
+    - What is split tunnelling? | Sending only company-bound traffic through the VPN while other traffic goes directly to the internet.
+    - Why are VPN appliances such popular targets? | They are internet-facing, run with high privileges and give access to the internal network.
+    - What does WireGuard’s AllowedIPs setting do? | It defines which IPs are routed to a peer and which source IPs are accepted from it.
+  challenge: Build a WireGuard tunnel between two VMs, then restrict the client so it can reach only one port on the server.
+  deliver: Sanitised configs (no private keys), wg show output and a test proving the restriction in days/day-027. Phase 2 complete!
+
+- day: 28
+  title: Security Fundamentals — CIA, AAA and Risk
+  hook: Welcome to Phase 3. Before tools and attacks, learn the ideas every security decision is built on — confidentiality, integrity, availability, and risk.
+  level: Beginner
+  time: 60 min
+  lab: Linux VM
+  goals:
+    - Explain the CIA triad with real-world examples
+    - Explain authentication, authorization and accounting (AAA)
+    - Define threat, vulnerability, risk and impact precisely
+    - Apply least privilege, defense in depth and separation of duties
+    - Run a simple risk assessment with likelihood and impact
+  why:
+    - The language of leadership | Executives decide on risk, not on CVE numbers — you must translate.
+    - Every control maps to CIA | Encryption protects confidentiality, hashing integrity, backups availability.
+    - Interview staple | Explain the CIA triad is asked in nearly every entry-level interview.
+  concepts:
+    - type: cards
+      eyebrow: CIA triad
+      title: Confidentiality, integrity, availability
+      cards:
+        - Confidentiality | Only authorised people can read data. Broken by data breaches and leaked keys.
+        - Integrity | Data is accurate and unaltered. Broken by tampering and fraud.
+        - Availability | Systems work when needed. Broken by ransomware and DDoS.
+    - type: steps
+      eyebrow: AAA
+      title: Authentication, authorization, accounting
+      steps:
+        - Identification | You claim an identity — a username
+        - Authentication | You prove it — password, passkey, MFA
+        - Authorization | The system decides what you may do
+        - Accounting | Everything you do is logged for audit
+    - type: table
+      eyebrow: Vocabulary
+      title: Threat, vulnerability, risk — precisely
+      head: [Term, Meaning, Example]
+      widths: [2.4, 4.8, 4.93]
+      rows:
+        - Asset | Something of value | Customer database
+        - Threat | Something that could cause harm | Ransomware gang
+        - Vulnerability | A weakness that can be exploited | Unpatched VPN appliance
+        - Risk | Likelihood times impact of a threat exploiting a vulnerability | High — internet-facing and actively exploited
+        - Control | A safeguard that reduces risk | Patching, MFA, segmentation
+        - Residual risk | Risk left after controls | Accepted by the business owner
+    - type: cards
+      eyebrow: Principles
+      title: Design principles that never go out of date
+      cards:
+        - Least privilege | Give only the access needed, only for as long as needed.
+        - Defense in depth | Layer controls so one failure isn’t fatal.
+        - Separation of duties | No single person can complete a sensitive action alone.
+        - Secure by default | Safe settings out of the box.
+        - Fail securely | Errors should deny access, not grant it.
+        - Keep it simple | Complexity hides vulnerabilities.
+  labs:
+    - title: Integrity — detect tampering with hashes
+      goal: A hash changes completely if one byte changes.
+      code: |
+        echo "Pay 1000 to account 123" > order.txt
+        sha256sum order.txt | tee order.sha256
+        sed -i 's/1000/9000/' order.txt
+        sha256sum -c order.sha256
+        > order.txt: FAILED
+    - title: Confidentiality — encrypt a file
+      goal: Encrypt with a passphrase using GnuPG.
+      code: |
+        gpg --symmetric --cipher-algo AES256 order.txt
+        ls order.txt*
+        rm order.txt
+        gpg --decrypt order.txt.gpg
+    - title: Accounting — check the audit trail
+      goal: Find who used sudo and when.
+      code: |
+        sudo apt install -y auditd
+        sudo auditctl -w /etc/passwd -p wa -k passwd_changes
+        sudo useradd tempuser
+        sudo ausearch -k passwd_changes --format text | tail -3
+        sudo userdel tempuser
+  do:
+    - Explain risks in business terms
+    - Map every control to the CIA property it protects
+    - Apply least privilege everywhere
+    - Record accepted risks with an owner
+  avoid:
+    - Calling every vulnerability critical
+    - Confusing a threat with a vulnerability
+    - Single controls with no backup layer
+    - Security decisions with no business context
+  cheat:
+    - sha256sum FILE ~~ Hash a file to check integrity
+    - sha256sum -c FILE.sha256 ~~ Verify a saved hash
+    - gpg --symmetric FILE ~~ Encrypt with a passphrase
+    - auditctl -w PATH -p wa -k KEY ~~ Audit writes to a file
+    - ausearch -k KEY ~~ Search audit events
+  quiz:
+    - Ransomware encrypts a hospital’s systems. Which CIA property is hit first? | Availability — and often confidentiality too, when data is stolen before encryption.
+    - What is the difference between a threat and a vulnerability? | A threat is what could cause harm; a vulnerability is the weakness it exploits.
+    - What is residual risk? | The risk that remains after controls are applied, which the business must accept or treat further.
+  challenge: Do a mini risk assessment for your home network — five assets, their threats, likelihood, impact and one control each.
+  deliver: A risk register table in days/day-028.
+
+- day: 29
+  title: Authentication — Passwords, MFA and Passkeys
+  hook: Most breaches still start with a stolen login. Learn how passwords are stored, why MFA can be bypassed and why passkeys are the 2027 standard.
+  level: Beginner–Intermediate
+  time: 90 min
+  lab: Linux VM
+  goals:
+    - Explain the three authentication factors and strong combinations
+    - Describe how passwords should be stored — salted, slow hashes
+    - Compare MFA methods from SMS to FIDO2 security keys
+    - Explain MFA fatigue, SIM swapping and adversary-in-the-middle phishing
+    - Understand passkeys and why they resist phishing
+  why:
+    - Identity is the top target | Stolen credentials and session tokens are among the most common ways attackers get in.
+    - MFA is not all equal | Push and SMS MFA are routinely bypassed; phishing-resistant MFA is not.
+    - Passkeys went mainstream | Apple, Google and Microsoft support passkeys by default — users and companies are moving fast.
+  concepts:
+    - type: cards
+      eyebrow: Factors
+      title: The three authentication factors
+      cards:
+        - Something you know | Password, PIN — can be guessed, phished or reused.
+        - Something you have | Phone, security key, smart card — must be stolen or tricked.
+        - Something you are | Fingerprint, face — convenient, can’t be changed if leaked.
+    - type: table
+      eyebrow: MFA strength
+      title: MFA methods from weakest to strongest
+      head: [Method, Weakness, "Phishing-resistant?"]
+      widths: [3.3, 6.2, 2.63]
+      rows:
+        - SMS codes | SIM swapping and interception | No
+        - Email codes | Email account takeover | No
+        - Authenticator app (TOTP) | Code can be phished in real time | No
+        - Push approval | MFA fatigue — users approve spam prompts | No (better with number matching)
+        - Passkeys | Bound to the real website’s domain | Yes
+        - FIDO2 hardware key | Bound to the domain and a physical device | Yes
+    - type: cards
+      eyebrow: Bypasses
+      title: How attackers get around MFA
+      cards:
+        - Adversary-in-the-middle | Phishing kits like Evilginx proxy the real login and steal the session cookie.
+        - MFA fatigue | Flood the user with push prompts until they approve one.
+        - SIM swapping | Convince the carrier to move the victim’s number to the attacker’s SIM.
+        - Help desk social engineering | Call support pretending to be the user and ask for an MFA reset.
+        - Token theft | Infostealer malware grabs browser cookies, skipping login entirely.
+        - Legacy protocols | Old protocols like IMAP or basic auth that never ask for MFA.
+    - type: points
+      eyebrow: Storing passwords
+      title: How passwords must be stored
+      points:
+        - Never in plain text and never with reversible encryption
+        - Hash with a slow, salted algorithm — Argon2id, scrypt or bcrypt
+        - A unique salt per user defeats precomputed rainbow tables
+        - Fast hashes like MD5 or SHA-1 can be cracked at billions of guesses per second on GPUs
+        - Check new passwords against known breached passwords
+      key: NIST guidance favours long passphrases, breached-password checks and no forced periodic changes — length beats complexity rules.
+  labs:
+    - title: See how Linux stores password hashes
+      goal: The shadow file shows the algorithm and salt.
+      code: |
+        sudo useradd -m testuser && echo 'testuser:Summer2027!' | sudo chpasswd
+        sudo grep testuser /etc/shadow
+        > testuser:$y$j9T$Fz8...salt...$hash...:20480:0:99999:7:::
+        # $y$ = yescrypt, $6$ = SHA-512 crypt, $2b$ = bcrypt
+    - title: Compare fast and slow hashing
+      goal: Feel why algorithm choice matters.
+      code: |
+        # Fast — MD5, 100,000 times
+        time (for i in $(seq 1 100000); do echo -n "pass$i" | md5sum > /dev/null; done)
+        # Slow — bcrypt with Python
+        pip install bcrypt --break-system-packages
+        python3 -c "import bcrypt,time; t=time.time(); bcrypt.hashpw(b'pass', bcrypt.gensalt(12)); print(round(time.time()-t,3),'s per hash')"
+    - title: Set up TOTP MFA for SSH
+      goal: Add an authenticator-app code to SSH logins on your lab VM.
+      code: |
+        sudo apt install -y libpam-google-authenticator
+        google-authenticator -t -d -f -r 3 -R 30 -W
+        # Add to /etc/pam.d/sshd
+        | auth required pam_google_authenticator.so
+        # In /etc/ssh/sshd_config set KbdInteractiveAuthentication yes
+        sudo systemctl restart ssh
+  do:
+    - Use a password manager with unique passwords everywhere
+    - Prefer passkeys or FIDO2 keys for important accounts
+    - Enable number matching for push MFA
+    - Store passwords with Argon2id or bcrypt
+  avoid:
+    - SMS MFA for admin accounts
+    - Forcing password changes every 30 days
+    - MD5 or SHA-1 for password storage
+    - Help desk MFA resets without strong identity checks
+  cheat:
+    - sudo grep USER /etc/shadow ~~ View a stored password hash
+    - "openssl passwd -6 PASSWORD ~~ Generate a SHA-512 crypt hash"
+    - google-authenticator ~~ Set up TOTP for a Linux account
+    - hashid HASH ~~ Guess a hash’s type
+  quiz:
+    - Why are passkeys phishing-resistant? | The browser only uses a passkey on the real website’s domain, so a fake site can’t trigger it.
+    - What is MFA fatigue? | Spamming a user with MFA push prompts until they approve one to make it stop.
+    - Why must passwords be salted? | A unique salt per user stops precomputed tables and makes identical passwords produce different hashes.
+  challenge: Move your three most important accounts (email, GitHub, bank or cloud) to passkeys or a security key, and turn off SMS fallback where possible.
+  deliver: A short write-up (no secrets) of what you changed in days/day-029.
+
+- day: 30
+  title: Identity — Kerberos, LDAP and Active Directory
+  hook: Active Directory runs identity in most enterprises — and owning it means owning the company. Learn how AD, LDAP and Kerberos work before you attack them on Day 57.
+  level: Intermediate
+  time: 120 min
+  lab: Windows Server evaluation VM as a domain controller
+  goals:
+    - Explain domains, forests, OUs, users, groups and Group Policy
+    - Describe how LDAP queries the directory
+    - Walk through Kerberos — TGTs, service tickets and the KDC
+    - Know NTLM and why it is still dangerous
+    - Build a small AD lab and query it
+  why:
+    - The crown jewels | Domain Admin access usually means control of every Windows machine and user.
+    - Ransomware path | Most enterprise ransomware attacks escalate through Active Directory.
+    - Hybrid identity | Entra ID syncs from on-prem AD in many companies — weaknesses travel to the cloud.
+  concepts:
+    - type: cards
+      eyebrow: AD building blocks
+      title: Active Directory in one slide
+      cards:
+        - Domain controller | Server running AD DS — holds the database (NTDS.dit) and authenticates users.
+        - Domain and forest | A domain is an administrative boundary; a forest is the top security boundary.
+        - OUs | Organizational units group objects so you can delegate and apply policy.
+        - Users and groups | Domain Admins, Enterprise Admins and Administrators are the most powerful groups.
+        - Group Policy | Pushes settings and scripts to every computer — powerful for admins and attackers.
+        - Service accounts | Accounts with SPNs that run services — targets for Kerberoasting.
+    - type: steps
+      eyebrow: Kerberos
+      title: How Kerberos authentication works
+      steps:
+        - AS-REQ | User proves knowledge of their password to the KDC
+        - TGT | KDC returns a ticket-granting ticket signed by krbtgt
+        - TGS-REQ | User presents the TGT and asks for a service ticket
+        - Service ticket | Encrypted with the service account’s key
+        - Access | User presents the ticket to the service
+    - type: compare
+      eyebrow: Protocols
+      title: Kerberos versus NTLM
+      labels: [Kerberos, NTLM]
+      left:
+        - Ticket-based with mutual authentication
+        - Default in modern domains
+        - Needs time sync and DNS
+        - Attacks include Kerberoasting, AS-REP roasting and Golden Tickets
+      right:
+        - Challenge-response, older and weaker
+        - Used when Kerberos can’t be — IPs, workgroups
+        - Vulnerable to relay and pass-the-hash
+        - Microsoft is phasing it out — disable where you can
+    - type: table
+      eyebrow: LDAP
+      title: LDAP basics
+      head: [Item, Meaning]
+      widths: [3.2, 8.93]
+      rows:
+        - Port 389 / 636 | LDAP / LDAP over TLS (LDAPS)
+        - Distinguished name | Full path — CN=Alice,OU=SOC,DC=lab,DC=local
+        - Bind | Authenticating to the directory
+        - Search filter | (objectClass=user) or (servicePrincipalName=*)
+        - Why attackers love it | Any domain user can read most of the directory — users, groups, SPNs
+  labs:
+    - title: Promote a domain controller
+      goal: On a Windows Server evaluation VM, in an elevated PowerShell.
+      shell: ps
+      code: |
+        Install-WindowsFeature AD-Domain-Services -IncludeManagementTools
+        Install-ADDSForest -DomainName "lab.local" -DomainNetbiosName "LAB" -InstallDns
+        # After the reboot — create an OU, users and a service account
+        New-ADOrganizationalUnit -Name "SOC"
+        New-ADUser -Name "alice" -Path "OU=SOC,DC=lab,DC=local" -AccountPassword (Read-Host -AsSecureString) -Enabled $true
+        New-ADUser -Name "svc_sql" -ServicePrincipalNames "MSSQLSvc/sql01.lab.local:1433" -AccountPassword (Read-Host -AsSecureString) -Enabled $true
+    - title: Query the directory
+      goal: See what any domain user can learn.
+      shell: ps
+      code: |
+        Get-ADUser -Filter * | Select-Object Name, Enabled
+        Get-ADGroupMember "Domain Admins"
+        # Accounts with SPNs — future Kerberoasting targets
+        Get-ADUser -Filter {ServicePrincipalName -like "*"} -Properties ServicePrincipalName
+        # Kerberos tickets in your session
+        klist
+    - title: Query AD from Linux with LDAP
+      goal: From Kali, with any valid domain account.
+      code: |
+        ldapsearch -x -H ldap://10.10.10.20 -D "alice@lab.local" -W -b "DC=lab,DC=local" "(objectClass=user)" sAMAccountName
+        # Service accounts with SPNs
+        ldapsearch -x -H ldap://10.10.10.20 -D "alice@lab.local" -W -b "DC=lab,DC=local" "(servicePrincipalName=*)" sAMAccountName servicePrincipalName
+  do:
+    - Keep Domain Admins tiny and use separate admin accounts
+    - Use long random passwords or gMSAs for service accounts
+    - Use LDAPS and LDAP signing
+    - Audit privileged group changes
+  avoid:
+    - Logging into workstations with Domain Admin accounts
+    - Service accounts in Domain Admins
+    - Leaving NTLMv1 enabled
+    - Ignoring the krbtgt password for years
+  cheat:
+    - Get-ADUser -Filter * ~~ List domain users
+    - Get-ADGroupMember "Domain Admins" ~~ Who has the keys?
+    - klist ~~ Show Kerberos tickets
+    - setspn -L ACCOUNT ~~ List an account’s SPNs
+    - ldapsearch -x -H ldap://DC -D USER -W -b BASE FILTER ~~ Query AD from Linux
+    - gpresult /r ~~ Group Policy applied to this machine
+  quiz:
+    - Which account’s key signs every TGT in a domain? | krbtgt — if it is compromised, attackers can forge Golden Tickets.
+    - What makes an account Kerberoastable? | It has a service principal name, so any user can request a ticket encrypted with its password hash.
+    - Why is NTLM still risky? | It is vulnerable to relay and pass-the-hash attacks.
+  challenge: Build lab.local with a DC, one Windows client, five users, two groups and one service account — and diagram it.
+  deliver: Your AD diagram and the PowerShell you used in days/day-030. You’ll attack this lab on Day 57.

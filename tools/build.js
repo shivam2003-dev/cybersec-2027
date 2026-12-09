@@ -197,10 +197,14 @@ function cardsSlide(pres, d, c, alt) {
   const hLines = Math.max(...items.map((x) => linesFor(x[0], w - 0.6, hs, 0.55)));
   const hh = (hLines * hs * 1.15) / 72 + 0.08;
   const pAvail = h - 0.5 - hh;
-  const ps = fit(items.map((x) => x[1]).sort((a, b) => b.length - a.length).slice(0, 1), w - 0.6, pAvail, [20, 19, 18, 17, 16, 15, 14], { lh: 1.22 });
+  const ps = fit(items.map((x) => x[1]).sort((a, b) => b.length - a.length).slice(0, 1), w - 0.6, pAvail, n <= 3 ? [24, 22, 20, 19, 18, 17, 16] : [20, 19, 18, 17, 16, 15, 14], { lh: 1.22 });
+  const pl = Math.max(...items.map((x) => linesFor(x[1], w - 0.6, ps)));
+  const need = 0.28 + hh + 0.05 + (pl * ps * 1.25) / 72 + 0.4;
+  const ch = Math.min(h, Math.max(rows === 1 ? 2.6 : 1.9, need));
   items.forEach(([hd, p], i) => {
     const r = Math.floor(i / cols), col = i % cols, st = i + 1;
-    const x = MX + col * (w + gap), y = top + r * (h + gap);
+    const x = MX + col * (w + gap), y = top + r * (ch + gap);
+    const h = ch;
     card(s, x, y, w, h, st, "c" + i, { fill: alt ? C.bg : C.panel });
     s.addText(hd, { x: x + 0.3, y: y + 0.28, w: w - 0.6, h: hh, fontFace: HEAD, fontSize: hs, bold: true, color: i === 0 && c.highlightFirst ? C.acc : C.ink, valign: "top", margin: 0, isTextBox: true, objectName: nm(st, "h" + i) });
     s.addText(p, { x: x + 0.3, y: y + 0.28 + hh + 0.05, w: w - 0.6, h: pAvail, fontFace: BODY, fontSize: ps, color: C.muted, valign: "top", margin: 0, isTextBox: true, objectName: nm(st, "p" + i) });
@@ -336,14 +340,16 @@ function quizSlide(pres, d) {
   const qs = d.quiz.slice(0, 3).map((x) => split2(x));
   const top = 1.95, gap = 0.22, h = (4.85 - gap * (qs.length - 1)) / qs.length;
   const qfs = fit(qs.map((x) => x[0]).sort((a, b) => b.length - a.length).slice(0, 1), CW - 1.6, h * 0.45, [20, 18, 17, 16]);
-  const afs = fit(qs.map((x) => x[1]).sort((a, b) => b.length - a.length).slice(0, 1), CW - 1.6, h * 0.42, [17, 16, 15, 14]);
+  const afs = fit(qs.map((x) => x[1]).sort((a, b) => b.length - a.length).slice(0, 1), CW - 2.2, h * 0.4, [17, 16, 15, 14]);
   qs.forEach(([q, a], i) => {
     const y = top + i * (h + gap), st = i * 2 + 1;
     card(s, MX, y, CW, h, st, "q" + i, { fill: C.bg });
     s.addText(`Q${i + 1}`, { x: MX + 0.3, y: y + 0.22, w: 0.8, h: 0.45, fontFace: MONO, fontSize: 20, bold: true, color: C.amb, margin: 0, isTextBox: true, objectName: nm(st, "ql" + i) });
     s.addText(q, { x: MX + 1.15, y: y + 0.2, w: CW - 1.5, h: h * 0.48, fontFace: BODY, fontSize: qfs, bold: true, color: C.ink, valign: "top", margin: 0, isTextBox: true, objectName: nm(st, "qt" + i) });
+    const qh = (linesFor(q, CW - 1.6, qfs) * qfs * 1.25) / 72;
+    const ay = y + 0.2 + qh + 0.12;
     s.addText([{ text: "Answer  ", options: { color: C.acc, bold: true, fontFace: MONO } }, { text: a, options: { color: C.muted } }], {
-      x: MX + 1.15, y: y + 0.2 + h * 0.48, w: CW - 1.5, h: h * 0.44, fontFace: BODY, fontSize: afs, valign: "top", margin: 0, isTextBox: true, objectName: nm(st + 1, "qa" + i),
+      x: MX + 1.15, y: ay, w: CW - 1.5, h: y + h - ay - 0.1, fontFace: BODY, fontSize: afs, valign: "top", margin: 0, isTextBox: true, objectName: nm(st + 1, "qa" + i),
     });
   });
 }

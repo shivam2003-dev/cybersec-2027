@@ -132,10 +132,11 @@ function goalsSlide(pres, d) {
   const pills = [["LEVEL", d.level || "Beginner"], ["TIME", d.time || "60–90 min"], ["LAB", d.lab || "Home lab VM"]];
   let px = MX;
   pills.forEach(([k, v], i) => {
-    const w = Math.min(7.4, 0.75 + (k.length + v.length) * 0.105);
+    const w = Math.min(7.4, 0.75 + (k.length + v.length) * 0.105, MX + CW - 0.8 - px);
+    const pfs = Math.max(9, Math.min(12, Math.floor(((w - 0.3) * 72) / ((k.length + v.length + 2) * 0.62))));
     s.addShape("roundRect", { x: px, y: 1.78, w, h: 0.42, rectRadius: 0.21, fill: { color: C.bg2 }, line: { color: C.line, width: 1 }, objectName: `pill${i}` });
     s.addText([{ text: k + "  ", options: { color: C.acc, bold: true } }, { text: v, options: { color: C.ink } }], {
-      x: px + 0.18, y: 1.78, w: w - 0.3, h: 0.42, fontFace: MONO, fontSize: 12, valign: "middle", margin: 0, isTextBox: true, objectName: `pillt${i}`,
+      x: px + 0.18, y: 1.78, w: w - 0.3, h: 0.42, fontFace: MONO, fontSize: pfs, valign: "middle", margin: 0, isTextBox: true, objectName: `pillt${i}`,
     });
     px += w + 0.2;
   });

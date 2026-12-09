@@ -302,7 +302,11 @@ function labSlide(pres, d, lab, idx, total) {
   const boxW = CW - 0.5, boxH = th - 0.75;
   const lens = lab.code.replace(/\s+$/, "").split("\n").map((l) => l.length + 4);
   let fs = 12;
-  for (const cand of [18, 17, 16, 15, 14, 13, 12]) {
+  if (lab.shell === "none") {
+    const byH = Math.floor((boxH * 72) / (n * 1.2));
+    const byW = Math.floor((boxW * 72) / (Math.max(maxLen, 20) * 0.6));
+    fs = Math.max(11, Math.min(18, byH, byW));
+  } else for (const cand of [18, 17, 16, 15, 14, 13, 12]) {
     const cpl = Math.floor((boxW * 72) / (cand * 0.6));
     const eff = lens.reduce((a, L) => a + Math.max(1, Math.ceil(L / cpl)), 0);
     if ((eff * cand * 1.2) / 72 <= boxH) { fs = cand; break; }
